@@ -94,38 +94,10 @@ class Verbosity(Enum):
     don't want this.
     """
 
-    @classmethod
-    def _missing_(cls, value):
-        # deprecation pathway for integer values. Can be removed in Hypothesis 7.
-        if isinstance(value, int) and not isinstance(value, bool):
-            int_to_name = {0: "quiet", 1: "normal", 2: "verbose", 3: "debug"}
-            if value in int_to_name:
-                note_deprecation(
-                    f"Passing Verbosity({value}) as an integer is deprecated. "
-                    "Hypothesis now treats Verbosity values as strings, not integers. "
-                    f"Use Verbosity.{int_to_name[value]} instead.",
-                    since="2025-11-05",
-                    has_codemod=False,
-                    stacklevel=2,
-                )
-                return cls(int_to_name[value])
-        return None
 
     def __repr__(self) -> str:
         return f"Verbosity.{self.name}"
 
-    @staticmethod
-    def _int_value(value: "Verbosity") -> int:
-        # we would just map Verbosity keys, except it's not hashable
-        mapping = {
-            Verbosity.quiet.name: 0,
-            Verbosity.normal.name: 1,
-            Verbosity.verbose.name: 2,
-            Verbosity.debug.name: 3,
-        }
-        # make sure we don't forget any new verbosity members
-        assert list(mapping.keys()) == [verbosity.name for verbosity in Verbosity]
-        return mapping[value.name]
 
     def __eq__(self, other: Any) -> bool:
         if isinstance(other, Verbosity):
@@ -175,29 +147,6 @@ class Phase(Enum):
     can't find a useful explanation, we'll just print the minimal failing example.
     """
 
-    @classmethod
-    def _missing_(cls, value):
-        # deprecation pathway for integer values. Can be removed in Hypothesis 7.
-        if isinstance(value, int) and not isinstance(value, bool):
-            int_to_name = {
-                0: "explicit",
-                1: "reuse",
-                2: "generate",
-                3: "target",
-                4: "shrink",
-                5: "explain",
-            }
-            if value in int_to_name:
-                note_deprecation(
-                    f"Passing Phase({value}) as an integer is deprecated. "
-                    "Hypothesis now treats Phase values as strings, not integers. "
-                    f"Use Phase.{int_to_name[value]} instead.",
-                    since="2025-11-05",
-                    has_codemod=False,
-                    stacklevel=2,
-                )
-                return cls(int_to_name[value])
-        return None
 
     def __repr__(self) -> str:
         return f"Phase.{self.name}"
@@ -254,46 +203,10 @@ class HealthCheck(Enum, metaclass=HealthCheckMeta):
     suppressing them may result in an unsound test.
     """
 
-    @classmethod
-    def _missing_(cls, value):
-        # deprecation pathway for integer values. Can be removed in Hypothesis 7.
-        if isinstance(value, int) and not isinstance(value, bool):
-            int_to_name = {
-                1: "data_too_large",
-                2: "filter_too_much",
-                3: "too_slow",
-                5: "return_value",
-                7: "large_base_example",
-                8: "not_a_test_method",
-                9: "function_scoped_fixture",
-                10: "differing_executors",
-                11: "nested_given",
-            }
-            if value in int_to_name:
-                note_deprecation(
-                    f"Passing HealthCheck({value}) as an integer is deprecated. "
-                    "Hypothesis now treats HealthCheck values as strings, not integers. "
-                    f"Use HealthCheck.{int_to_name[value]} instead.",
-                    since="2025-11-05",
-                    has_codemod=False,
-                    stacklevel=2,
-                )
-                return cls(int_to_name[value])
-        return None
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}.{self.name}"
 
-    @classmethod
-    def all(cls) -> list["HealthCheck"]:
-        # Skipping of deprecated attributes is handled in HealthCheckMeta.__iter__
-        note_deprecation(
-            "`HealthCheck.all()` is deprecated; use `list(HealthCheck)` instead.",
-            since="2023-04-16",
-            has_codemod=True,
-            stacklevel=1,
-        )
-        return list(HealthCheck)
 
     data_too_large = "data_too_large"
     """Checks if too many examples are aborted for being too large.
@@ -406,147 +319,33 @@ _CI_VARS = {
 }
 
 
-def is_in_ci() -> bool:
-    return any(
-        key in os.environ and (value is None or os.environ[key] == value)
-        for key, value in _CI_VARS.items()
-    )
 
 
 default_variable = DynamicVariable[Optional["settings"]](None)
 
 
-def _validate_choices(name: str, value: T, *, choices: Sequence[object]) -> T:
-    if value not in choices:
-        msg = f"Invalid {name}, {value!r}. Valid choices: {choices!r}"
-        raise InvalidArgument(msg)
-    return value
 
 
-def _validate_enum_value(cls: Any, value: object, *, name: str) -> Any:
-    try:
-        return cls(value)
-    except ValueError:
-        raise InvalidArgument(
-            f"{name}={value} is not a valid value. The options "
-            f"are: {', '.join(repr(m.name) for m in cls)}"
-        ) from None
 
 
-def _validate_max_examples(max_examples: int) -> int:
-    check_type(int, max_examples, name="max_examples")
-    if max_examples < 1:
-        raise InvalidArgument(
-            f"max_examples={max_examples!r} must be at least one. If you want "
-            "to disable generation entirely, use phases=[Phase.explicit] instead."
-        )
-    return max_examples
 
 
-def _validate_database(
-    database: Optional["ExampleDatabase"],
-) -> Optional["ExampleDatabase"]:
-    from hypothesis.database import ExampleDatabase
-
-    if database is None or isinstance(database, ExampleDatabase):
-        return database
-    raise InvalidArgument(
-        "Arguments to the database setting must be None or an instance of "
-        "ExampleDatabase. Use one of the database classes in "
-        "hypothesis.database"
-    )
 
 
-def _validate_phases(phases: Collection[Phase]) -> Sequence[Phase]:
-    phases = try_convert(tuple, phases, "phases")
-    phases = tuple(
-        _validate_enum_value(Phase, phase, name="phases") for phase in phases
-    )
-    # sort by definition order
-    return tuple(phase for phase in list(Phase) if phase in phases)
 
 
-def _validate_stateful_step_count(stateful_step_count: int) -> int:
-    check_type(int, stateful_step_count, name="stateful_step_count")
-    if stateful_step_count < 1:
-        raise InvalidArgument(
-            f"stateful_step_count={stateful_step_count!r} must be at least one."
-        )
-    return stateful_step_count
 
 
-def _validate_suppress_health_check(suppressions: object) -> tuple[HealthCheck, ...]:
-    suppressions = try_convert(tuple, suppressions, "suppress_health_check")
-    for health_check in suppressions:
-        if health_check in (HealthCheck.return_value, HealthCheck.not_a_test_method):
-            note_deprecation(
-                f"The {health_check.name} health check is deprecated, because this is always an error.",
-                since="2023-03-15",
-                has_codemod=False,
-                stacklevel=2,
-            )
-    return tuple(
-        _validate_enum_value(HealthCheck, health_check, name="suppress_health_check")
-        for health_check in suppressions
-    )
 
 
-def _validate_deadline(
-    deadline: int | float | datetime.timedelta | None,
-) -> duration | None:
-    if deadline is None:
-        return deadline
-    invalid_deadline_error = InvalidArgument(
-        f"deadline={deadline!r} (type {type(deadline).__name__}) must be a timedelta object, "
-        "an integer or float number of milliseconds, or None to disable the "
-        "per-test-case deadline."
-    )
-    if isinstance(deadline, (int, float)):
-        if isinstance(deadline, bool):
-            raise invalid_deadline_error
-        try:
-            deadline = duration(milliseconds=deadline)
-        except OverflowError:
-            raise InvalidArgument(
-                f"deadline={deadline!r} is invalid, because it is too large to represent "
-                "as a timedelta. Use deadline=None to disable deadlines."
-            ) from None
-    if isinstance(deadline, datetime.timedelta):
-        if deadline <= datetime.timedelta(0):
-            raise InvalidArgument(
-                f"deadline={deadline!r} is invalid, because it is impossible to meet a "
-                "deadline <= 0. Use deadline=None to disable deadlines."
-            )
-        return duration(seconds=deadline.total_seconds())
-    raise invalid_deadline_error
 
 
-def _validate_backend(backend: str) -> str:
-    if backend not in AVAILABLE_PROVIDERS:
-        if backend == "crosshair":  # pragma: no cover
-            install = '`pip install "hypothesis[crosshair]"` and try again.'
-            raise InvalidArgument(f"backend={backend!r} is not available.  {install}")
-        raise InvalidArgument(
-            f"backend={backend!r} is not available - maybe you need to install a plugin?"
-            f"\n    Installed backends: {sorted(AVAILABLE_PROVIDERS)!r}"
-        )
-    return backend
 
 
 class settingsMeta(type):
     def __init__(cls, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-    @property
-    def default(cls) -> Optional["settings"]:
-        v = default_variable.value
-        if v is not None:
-            return v
-        if getattr(settings, "_current_profile", None) is not None:
-            assert settings._current_profile is not None
-            settings.load_profile(settings._current_profile)
-            assert default_variable.value is not None
-        return default_variable.value
 
     def __setattr__(cls, name: str, value: object) -> None:
         if name == "default":
@@ -776,7 +575,7 @@ class settings(metaclass=settingsMeta):
 
         The default max examples is ``100``.
         """
-        return self._max_examples
+        pass
 
     @property
     def derandomize(self):
@@ -793,7 +592,7 @@ class settings(metaclass=settingsMeta):
 
         The default is ``False``. If running on CI, the default is ``True`` instead.
         """
-        return self._derandomize
+        pass
 
     @property
     def database(self):
@@ -811,27 +610,7 @@ class settings(metaclass=settingsMeta):
         See the :ref:`database documentation <database>` for a list of database
         classes, and how to define custom database classes.
         """
-        from hypothesis.database import _db_for_path
-
-        # settings.database has two conflicting requirements:
-        # * The default settings should respect changes to set_hypothesis_home_dir
-        #   in-between accesses
-        # * `s.database is s.database` should be true, except for the default settings
-        #
-        # We therefore cache s.database for everything except the default settings,
-        # which always recomputes dynamically.
-        if self._fallback is None:
-            # if self._fallback is None, we are the default settings, at which point
-            # we should recompute the database dynamically
-            assert self._database is not_set
-            return _db_for_path(not_set)
-
-        # otherwise, we cache the database
-        if self._cached_database is None:
-            self._cached_database = (
-                self._fallback.database if self._database is not_set else self._database
-            )
-        return self._cached_database
+        pass
 
     @property
     def verbosity(self):
@@ -878,7 +657,7 @@ class settings(metaclass=settingsMeta):
         output capturing for passing tests <pytest:how-to/capture-stdout-stderr>`
         to see verbose output as tests run.
         """
-        return self._verbosity
+        pass
 
     @property
     def phases(self):
@@ -937,8 +716,7 @@ class settings(metaclass=settingsMeta):
         Hypothesis couldn't efficiently find one, not that no explanation (or
         simpler failing example) exists.
         """
-
-        return self._phases
+        pass
 
     @property
     def stateful_step_count(self):
@@ -951,7 +729,7 @@ class settings(metaclass=settingsMeta):
 
         The default stateful step count is ``50``.
         """
-        return self._stateful_step_count
+        pass
 
     @property
     def report_multiple_bugs(self):
@@ -963,7 +741,7 @@ class settings(metaclass=settingsMeta):
 
         The default value is ``True``.
         """
-        return self._report_multiple_bugs
+        pass
 
     @property
     def suppress_health_check(self):
@@ -990,7 +768,7 @@ class settings(metaclass=settingsMeta):
 
             See also the :doc:`/how-to/suppress-healthchecks` how-to.
         """
-        return self._suppress_health_check
+        pass
 
     @property
     def deadline(self):
@@ -1005,7 +783,7 @@ class settings(metaclass=settingsMeta):
         The default deadline is 200 milliseconds. If running on CI, the default is
         ``None`` instead.
         """
-        return self._deadline
+        pass
 
     @property
     def print_blob(self):
@@ -1015,7 +793,7 @@ class settings(metaclass=settingsMeta):
 
         The default value is ``False``. If running on CI, the default is ``True`` instead.
         """
-        return self._print_blob
+        pass
 
     @property
     def backend(self):
@@ -1028,7 +806,7 @@ class settings(metaclass=settingsMeta):
         primitive types. We support heuristic-random, solver-based, and fuzzing-based
         backends.
         """
-        return self._backend
+        pass
 
     def __call__(self, test: T) -> T:
         """Make the settings object (self) an attribute of the test.
@@ -1092,13 +870,6 @@ class settings(metaclass=settingsMeta):
         )
         return "settings({})".format(", ".join(bits))
 
-    def show_changed(self) -> str:
-        bits = []
-        for name in all_settings:
-            value = getattr(self, name)
-            if value != getattr(default, name):
-                bits.append(f"{name}={value!r}")
-        return ", ".join(sorted(bits, key=len))
 
     @staticmethod
     def register_profile(
@@ -1119,32 +890,7 @@ class settings(metaclass=settingsMeta):
         Registered settings profiles can be retrieved later by name with
         |settings.get_profile|.
         """
-        check_type(str, name, "name")
-
-        if (
-            default_variable.value
-            and settings._current_profile
-            and default_variable.value != settings._profiles[settings._current_profile]
-        ):
-            note_deprecation(
-                "Cannot register a settings profile when the current settings differ "
-                "from the current profile (usually due to an @settings decorator). "
-                "Register profiles at module level instead.",
-                since="2025-11-15",
-                has_codemod=False,
-            )
-
-        # if we just pass the parent and no kwargs, like
-        #   settings.register_profile(settings(max_examples=10))
-        # then optimize out the pointless intermediate settings object which
-        # would just forward everything to the parent.
-        settings._profiles[name] = (
-            parent
-            if parent is not None and not kwargs
-            else settings(parent=parent, **kwargs)
-        )
-        if settings._current_profile == name:
-            settings.load_profile(name)
+        pass
 
     @staticmethod
     def get_profile(name: str) -> "settings":
@@ -1152,11 +898,7 @@ class settings(metaclass=settingsMeta):
         Returns the settings profile registered under ``name``. If no settings
         profile is registered under ``name``, raises |InvalidArgument|.
         """
-        check_type(str, name, "name")
-        try:
-            return settings._profiles[name]
-        except KeyError:
-            raise InvalidArgument(f"Profile {name!r} is not registered") from None
+        pass
 
     @staticmethod
     def load_profile(name: str) -> None:
@@ -1165,9 +907,7 @@ class settings(metaclass=settingsMeta):
 
         If no settings profile is registered under ``name``, raises |InvalidArgument|.
         """
-        check_type(str, name, "name")
-        settings._current_profile = name
-        default_variable.value = settings.get_profile(name)
+        pass
 
     @staticmethod
     def get_current_profile_name() -> str:
@@ -1180,14 +920,9 @@ class settings(metaclass=settingsMeta):
             >>> settings.get_current_profile_name()
             'myprofile'
         """
-        assert settings._current_profile is not None
-        return settings._current_profile
+        pass
 
 
-@contextlib.contextmanager
-def local_settings(s: settings) -> Generator[settings, None, None]:
-    with default_variable.with_value(s):
-        yield s
 
 
 default = settings(

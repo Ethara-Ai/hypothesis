@@ -77,40 +77,7 @@ class FeatureFlags:
     def is_enabled(self, name: Any) -> bool:
         """Tests whether the feature named ``name`` should be enabled on this
         test run."""
-        if self.__data is None or self.__data.frozen:
-            # Feature set objects might hang around after data generation has
-            # finished. If this happens then we just report all new features as
-            # enabled, because that's our shrinking direction and they have no
-            # impact on data generation if they weren't used while it was
-            # running.
-            return not self.__is_disabled.get(name, False)
-
-        data = self.__data
-
-        data.start_span(label=FEATURE_LABEL)
-
-        # If we've already decided on this feature then we don't actually
-        # need to draw anything, but we do write the same decision to the
-        # input stream. This allows us to lazily decide whether a feature
-        # is enabled, because it means that if we happen to delete the part
-        # of the test case where we originally decided, the next point at
-        # which we make this decision just makes the decision it previously
-        # made.
-        oneof = self.__at_least_one_of
-        is_disabled = self.__data.draw_boolean(
-            self.__p_disabled,
-            forced=(
-                False
-                if len(oneof) == 1 and name in oneof
-                else self.__is_disabled.get(name)
-            ),
-        )
-        self.__is_disabled[name] = is_disabled
-        if name in oneof and not is_disabled:
-            oneof.clear()
-        oneof.discard(name)
-        data.stop_span()
-        return not is_disabled
+        pass
 
     def __repr__(self) -> str:
         enabled = []
@@ -128,5 +95,3 @@ class FeatureStrategy(SearchStrategy[FeatureFlags]):
         super().__init__()
         self._at_least_one_of = frozenset(at_least_one_of)
 
-    def do_draw(self, data: ConjectureData) -> FeatureFlags:
-        return FeatureFlags(data, at_least_one_of=self._at_least_one_of)

@@ -46,18 +46,7 @@ def replace_all(
 
     Replacements is a list of (start, end, value) triples.
     """
-
-    result: list[T] = []
-    prev = 0
-    offset = 0
-    for u, v, r in replacements:
-        result.extend(ls[prev:u])
-        result.extend(r)
-        prev = v
-        offset += len(r) - (v - u)
-    result.extend(ls[prev:])
-    assert len(result) == len(ls) + offset
-    return result
+    pass
 
 
 class IntList(Sequence[int]):
@@ -88,20 +77,8 @@ class IntList(Sequence[int]):
                     raise ValueError(f"Could not create IntList for {values!r}")
         self.__underlying: list[int] | ArrayType[int] = underlying
 
-    @classmethod
-    def of_length(cls, n: int) -> "IntList":
-        return cls(array.array("B", [0]) * n)
 
-    @staticmethod
-    def _array_or_list(
-        code: str, contents: Iterable[int]
-    ) -> Union[list[int], "ArrayType[int]"]:
-        if code == "O":
-            return list(contents)
-        return array.array(code, contents)
 
-    def count(self, value: int) -> int:
-        return self.__underlying.count(value)
 
     def __repr__(self) -> str:
         return f"IntList({list(self.__underlying)!r})"
@@ -123,8 +100,6 @@ class IntList(Sequence[int]):
     def __delitem__(self, i: int | slice) -> None:
         del self.__underlying[i]
 
-    def insert(self, i: int, v: int) -> None:
-        self.__underlying.insert(i, v)
 
     def __iter__(self) -> Iterator[int]:
         return iter(self.__underlying)
@@ -143,15 +118,6 @@ class IntList(Sequence[int]):
             return NotImplemented
         return self.__underlying != other.__underlying
 
-    def append(self, n: int) -> None:
-        # try the fast path of appending n first. If this overflows, use the
-        # __setitem__ path, which will upgrade the underlying array.
-        try:
-            self.__underlying.append(n)
-        except OverflowError:
-            i = len(self.__underlying)
-            self.__underlying.append(0)
-            self[i] = n
 
     def __setitem__(self, i: int, n: int) -> None:
         while True:
@@ -162,14 +128,7 @@ class IntList(Sequence[int]):
                 assert n > 0
                 self.__upgrade()
 
-    def extend(self, ls: Iterable[int]) -> None:
-        for n in ls:
-            self.append(n)
 
-    def __upgrade(self) -> None:
-        assert isinstance(self.__underlying, array.array)
-        code = self.NEXT_ARRAY_CODE[self.__underlying.typecode]
-        self.__underlying = self._array_or_list(code, self.__underlying)
 
 
 def binary_search(lo: int, hi: int, f: Callable[[int], bool]) -> int:
@@ -178,16 +137,7 @@ def binary_search(lo: int, hi: int, f: Callable[[int], bool]) -> int:
     It is implicitly assumed and will not be checked
     that f(hi) != f(lo).
     """
-
-    reference = f(lo)
-
-    while lo + 1 < hi:
-        mid = (lo + hi) // 2
-        if f(mid) == reference:
-            lo = mid
-        else:
-            hi = mid
-    return lo
+    pass
 
 
 class LazySequenceCopy(Generic[T]):
@@ -208,27 +158,10 @@ class LazySequenceCopy(Generic[T]):
             return self.__len
         return self.__len - len(self.__popped_indices)
 
-    def pop(self, i: int = -1) -> T:
-        if len(self) == 0:
-            raise IndexError("Cannot pop from empty list")
-        i = self.__underlying_index(i)
-
-        v = None
-        if self.__mask is not None:
-            v = self.__mask.pop(i, None)
-        if v is None:
-            v = self.__values[i]
-
-        if self.__popped_indices is None:
-            self.__popped_indices = SortedList()
-        self.__popped_indices.add(i)
-        return v
 
     def swap(self, i: int, j: int) -> None:
         """Swap the elements ls[i], ls[j]."""
-        if i == j:
-            return
-        self[i], self[j] = self[j], self[i]
+        pass
 
     def __getitem__(self, i: int) -> T:
         i = self.__underlying_index(i)
@@ -245,30 +178,6 @@ class LazySequenceCopy(Generic[T]):
             self.__mask = {}
         self.__mask[i] = v
 
-    def __underlying_index(self, i: int) -> int:
-        n = len(self)
-        if i < -n or i >= n:
-            raise IndexError(f"Index {i} out of range [0, {n})")
-        if i < 0:
-            i += n
-        assert 0 <= i < n
-
-        if self.__popped_indices is not None:
-            # given an index i in the popped representation of the list, compute
-            # its corresponding index in the underlying list. given
-            #   l = [1, 4, 2, 10, 188]
-            #   l.pop(3)
-            #   l.pop(1)
-            #   assert l == [1, 2, 188]
-            #
-            # we want l[i] == self.__values[f(i)], where f is this function.
-            assert len(self.__popped_indices) <= len(self.__values)
-
-            for idx in self.__popped_indices:
-                if idx > i:
-                    break
-                i += 1
-        return i
 
     # even though we have len + getitem, mypyc requires iter.
     def __iter__(self) -> Iterable[T]:
@@ -284,12 +193,7 @@ def stack_depth_of_caller() -> int:
     with get/set recursionlimit to make stack overflows non-flaky; see
     https://github.com/HypothesisWorks/hypothesis/issues/2494 for details.
     """
-    frame = sys._getframe(2)
-    size = 1
-    while frame:
-        frame = frame.f_back  # type: ignore[assignment]
-        size += 1
-    return size
+    pass
 
 
 class StackframeLimiter:
@@ -312,51 +216,8 @@ class StackframeLimiter:
         self._known_limits: set[int] = set()
         self._original_limit: int | None = None
 
-    def _setrecursionlimit(self, new_limit: int, *, check: bool = True) -> None:
-        if (
-            check
-            and (current_limit := sys.getrecursionlimit()) not in self._known_limits
-        ):
-            warnings.warn(
-                "The recursion limit will not be reset, since it was changed "
-                f"during test execution (from {self._original_limit} to {current_limit}).",
-                HypothesisWarning,
-                stacklevel=4,
-            )
-            return
 
-        self._known_limits.add(new_limit)
-        sys.setrecursionlimit(new_limit)
 
-    def enter_context(self, new_limit: int, *, current_limit: int) -> None:
-        if self._active_contexts == 0:
-            # this is the first context on the stack. Record the true original
-            # limit, to restore later.
-            assert self._original_limit is None
-            self._original_limit = current_limit
-            self._known_limits.add(self._original_limit)
-
-        self._active_contexts += 1
-        self._setrecursionlimit(new_limit)
-
-    def exit_context(self, new_limit: int, *, check: bool = True) -> None:
-        assert self._active_contexts > 0
-        self._active_contexts -= 1
-
-        if self._active_contexts == 0:
-            # this is the last context to exit. Restore the true original
-            # limit and clear our known limits.
-            original_limit = self._original_limit
-            assert original_limit is not None
-            try:
-                self._setrecursionlimit(original_limit, check=check)
-            finally:
-                self._original_limit = None
-                # we want to clear the known limits, but preserve the limit
-                # we just set it to as known.
-                self._known_limits = {original_limit}
-        else:
-            self._setrecursionlimit(new_limit, check=check)
 
 
 _stackframe_limiter = StackframeLimiter()
@@ -409,36 +270,7 @@ def find_integer(f: Callable[[int], bool]) -> int:
 
     f(0) is assumed to be True and will not be checked.
     """
-    # We first do a linear scan over the small numbers and only start to do
-    # anything intelligent if f(4) is true. This is because it's very hard to
-    # win big when the result is small. If the result is 0 and we try 2 first
-    # then we've done twice as much work as we needed to!
-    for i in range(1, 5):
-        if not f(i):
-            return i - 1
-
-    # We now know that f(4) is true. We want to find some number for which
-    # f(n) is *not* true.
-    # lo is the largest number for which we know that f(lo) is true.
-    lo = 4
-
-    # Exponential probe upwards until we find some value hi such that f(hi)
-    # is not true. Subsequently we maintain the invariant that hi is the
-    # smallest number for which we know that f(hi) is not true.
-    hi = 5
-    while f(hi):
-        lo = hi
-        hi *= 2
-
-    # Now binary search until lo + 1 = hi. At that point we have f(lo) and not
-    # f(lo + 1), as desired..
-    while lo + 1 < hi:
-        mid = (lo + hi) // 2
-        if f(mid):
-            lo = mid
-        else:
-            hi = mid
-    return lo
+    pass
 
 
 _gc_initialized = False
@@ -450,71 +282,14 @@ _gc_cumulative_time: float = 0
 _perf_counter = time.perf_counter
 
 
-def gc_cumulative_time() -> float:
-    global _gc_initialized
-
-    # I don't believe we need a lock for the _gc_cumulative_time increment here,
-    # since afaik each gc callback is only executed once when the garbage collector
-    # runs, by the thread which initiated the gc.
-
-    if not _gc_initialized:
-        if hasattr(gc, "callbacks"):
-            # CPython
-            def gc_callback(
-                phase: Literal["start", "stop"], info: dict[str, int]
-            ) -> None:
-                global _gc_start, _gc_cumulative_time
-                try:
-                    now = _perf_counter()
-                    if phase == "start":
-                        _gc_start = now
-                    elif phase == "stop" and _gc_start > 0:
-                        _gc_cumulative_time += now - _gc_start  # pragma: no cover # ??
-                except RecursionError:  # pragma: no cover
-                    # Avoid flakiness via UnraisableException, which is caught and
-                    # warned by pytest. The actual callback (this function) is
-                    # validated to never trigger a RecursionError itself when
-                    # when called by gc.collect.
-                    # Anyway, we should hit the same error on "start"
-                    # and "stop", but to ensure we don't get out of sync we just
-                    # signal that there is no matching start.
-                    _gc_start = 0
-                    return
-
-            gc.callbacks.insert(0, gc_callback)
-        elif hasattr(gc, "hooks"):  # pragma: no cover  # pypy only
-            # PyPy
-            def hook(stats: Any) -> None:
-                global _gc_cumulative_time
-                try:
-                    _gc_cumulative_time += stats.duration
-                except RecursionError:
-                    pass
-
-            if gc.hooks.on_gc_minor is None:
-                gc.hooks.on_gc_minor = hook
-            if gc.hooks.on_gc_collect_step is None:
-                gc.hooks.on_gc_collect_step = hook
-
-        _gc_initialized = True
-
-    return _gc_cumulative_time
 
 
-def startswith(l1: Sequence[T], l2: Sequence[T]) -> bool:
-    if len(l1) < len(l2):
-        return False
-    return all(v1 == v2 for v1, v2 in zip(l1[: len(l2)], l2, strict=False))
 
 
-def endswith(l1: Sequence[T], l2: Sequence[T]) -> bool:
-    if len(l1) < len(l2):
-        return False
-    return all(v1 == v2 for v1, v2 in zip(l1[-len(l2) :], l2, strict=False))
 
 
 def bits_to_bytes(n: int) -> int:
     """The number of bytes required to represent an n-bit number.
     Equivalent to (n + 7) // 8, but slightly faster. This really is
     called enough times that that matters."""
-    return (n + 7) >> 3
+    pass

@@ -19,13 +19,3 @@ import importlib.metadata
 import os
 
 
-def run() -> None:
-    if os.environ.get("HYPOTHESIS_NO_PLUGINS"):
-        return
-
-    for entry in importlib.metadata.entry_points(
-        group="hypothesis"
-    ):  # pragma: no cover
-        hook = entry.load()
-        if callable(hook):
-            hook()

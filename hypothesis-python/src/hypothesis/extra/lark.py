@@ -48,10 +48,7 @@ def get_terminal_names(
     have it all... but they omit terminals created with ``@declare``,
     which appear only in the expansion(s) of nonterminals.
     """
-    names = {t.name for t in terminals} | set(ignore_names)
-    for rule in rules:
-        names |= {t.name for t in rule.expansion if isinstance(t, Terminal)}
-    return names
+    pass
 
 
 class LarkStrategy(st.SearchStrategy):
@@ -154,53 +151,12 @@ class LarkStrategy(st.SearchStrategy):
 
         self.__rule_labels: dict[str, int] = {}
 
-    def do_draw(self, data: ConjectureData) -> str:
-        state: list[str] = []
-        start = data.draw(self.start)
-        self.draw_symbol(data, start, state)
-        return "".join(state)
-
-    def rule_label(self, name: str) -> int:
-        try:
-            return self.__rule_labels[name]
-        except KeyError:
-            return self.__rule_labels.setdefault(
-                name, calc_label_from_name(f"LARK:{name}")
-            )
-
-    def draw_symbol(
-        self,
-        data: ConjectureData,
-        symbol: Symbol,
-        draw_state: list[str],
-    ) -> None:
-        if isinstance(symbol, Terminal):
-            strategy = self.terminal_strategies[symbol.name]
-            draw_state.append(data.draw(strategy))
-        else:
-            assert isinstance(symbol, NonTerminal)
-            data.start_span(self.rule_label(symbol.name))
-            expansion = data.draw(self.nonterminal_strategies[symbol.name])
-            for e in expansion:
-                self.draw_symbol(data, e, draw_state)
-                self.gen_ignore(data, draw_state)
-            data.stop_span()
-
-    def gen_ignore(self, data: ConjectureData, draw_state: list[str]) -> None:
-        if self.ignored_symbols and data.draw_boolean(1 / 4):
-            emit = data.draw(st.sampled_from(self.ignored_symbols))
-            self.draw_symbol(data, emit, draw_state)
-
-    def calc_has_reusable_values(self, recur):
-        return True
 
 
-def check_explicit(name):
-    def inner(value):
-        check_type(str, value, "value drawn from " + name)
-        return value
 
-    return inner
+
+
+
 
 
 @cacheable
@@ -235,13 +191,4 @@ def from_lark(
     The :pypi:`hypothesmith` project includes a strategy for Python source,
     based on a grammar and careful post-processing.
     """
-    check_type(lark.lark.Lark, grammar, "grammar")
-    if explicit is None:
-        explicit = {}
-    else:
-        check_type(dict, explicit, "explicit")
-        explicit = {
-            k: v.map(check_explicit(f"explicit[{k!r}]={v!r}"))
-            for k, v in explicit.items()
-        }
-    return LarkStrategy(grammar, start, explicit, alphabet)
+    pass

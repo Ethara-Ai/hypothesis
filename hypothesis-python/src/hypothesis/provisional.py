@@ -33,45 +33,11 @@ URL_SAFE_CHARACTERS = frozenset(string.ascii_letters + string.digits + "$-_.+!*'
 FRAGMENT_SAFE_CHARACTERS = URL_SAFE_CHARACTERS | {"?", "/"}
 
 
-@lru_cache(maxsize=1)
-def get_top_level_domains() -> tuple[str, ...]:
-    # This file is sourced from http://data.iana.org/TLD/tlds-alpha-by-domain.txt
-    # The file contains additional information about the date that it was last updated.
-    traversable = resources.files("hypothesis.vendor") / "tlds-alpha-by-domain.txt"
-    _comment, *_tlds = traversable.read_text(encoding="utf-8").splitlines()
-    assert _comment.startswith("#")
-
-    # Remove special-use domain names from the list. For more discussion
-    # see https://github.com/HypothesisWorks/hypothesis/pull/3572
-    return ("COM", *sorted((d for d in _tlds if d != "ARPA"), key=len))
 
 
-@st.composite
-def _recase_randomly(draw: DrawFn, tld: str) -> str:
-    tld = list(tld)
-    changes = draw(st.tuples(*(st.booleans() for _ in range(len(tld)))))
-    for i, change_case in enumerate(changes):
-        if change_case:
-            tld[i] = tld[i].lower() if tld[i].isupper() else tld[i].upper()
-    return "".join(tld)
 
 
 class DomainNameStrategy(st.SearchStrategy[str]):
-    @staticmethod
-    def clean_inputs(
-        minimum: int, maximum: int, value: int | None, variable_name: str
-    ) -> int:
-        if value is None:
-            value = maximum
-        elif not isinstance(value, int):
-            raise InvalidArgument(
-                f"Expected integer but {variable_name} is a {type(value).__name__}"
-            )
-        elif not minimum <= value <= maximum:
-            raise InvalidArgument(
-                f"Invalid value {minimum!r} < {variable_name}={value!r} < {maximum!r}"
-            )
-        return value
 
     def __init__(
         self, max_length: int | None = None, max_element_length: int | None = None
@@ -129,22 +95,6 @@ class DomainNameStrategy(st.SearchStrategy[str]):
             lambda label: len(label) < 4 or label[2:4] != "--"
         )
 
-    def do_draw(self, data: ConjectureData) -> str:
-        domain = data.draw(self.domain_strategy)
-        # The maximum possible number of subdomains is 126,
-        # 1 character subdomain + 1 '.' character, * 126 = 252,
-        # with a max of 255, that leaves 3 characters for a TLD.
-        # Allowing any more subdomains would not leave enough
-        # characters for even the shortest possible TLDs.
-        elements = cu.many(data, min_size=1, average_size=3, max_size=126)
-        while elements.more():
-            # Generate a new valid subdomain using the regex strategy.
-            sub_domain = data.draw(self.elem_strategy)
-            if len(domain) + len(sub_domain) >= self.max_length:
-                data.stop_span(discard=True)
-                break
-            domain = sub_domain + "." + domain
-        return domain
 
 
 @defines_strategy(force_reusable_values=True)
@@ -152,9 +102,7 @@ def domains(
     *, max_length: int = 255, max_element_length: int = 63
 ) -> st.SearchStrategy[str]:
     """Generate :rfc:`1035` compliant fully qualified domain names."""
-    return DomainNameStrategy(
-        max_length=max_length, max_element_length=max_element_length
-    )
+    pass
 
 
 # The `urls()` strategy uses this to generate URL fragments (e.g. "#foo").
@@ -186,19 +134,4 @@ def urls() -> st.SearchStrategy[str]:
     and fetched.
 
     """
-
-    def url_encode(s: str) -> str:
-        return "".join(c if c in URL_SAFE_CHARACTERS else f"%{ord(c):02X}" for c in s)
-
-    schemes = st.sampled_from(["http", "https"])
-    ports = st.integers(min_value=1, max_value=2**16 - 1).map(":{}".format)
-    paths = st.lists(st.text(string.printable).map(url_encode)).map("/".join)
-
-    return st.builds(
-        "{}://{}{}/{}{}".format,
-        schemes,
-        domains(),
-        st.just("") | ports,
-        paths,
-        st.just("") | _url_fragments_strategy,
-    )
+    pass

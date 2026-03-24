@@ -47,15 +47,4 @@ def timezones() -> st.SearchStrategy[dt.tzinfo]:
         the stdlib :mod:`zoneinfo` module and avoids `the many footguns in pytz
         <https://blog.ganssle.io/articles/2018/03/pytz-fastest-footgun.html>`__.
     """
-    all_timezones = [pytz.timezone(tz) for tz in pytz.all_timezones]
-    # Some timezones have always had a constant offset from UTC.  This makes
-    # them simpler than timezones with daylight savings, and the smaller the
-    # absolute offset the simpler they are.  Of course, UTC is even simpler!
-    static: list = [pytz.UTC]
-    static += sorted(
-        (t for t in all_timezones if isinstance(t, StaticTzInfo)),
-        key=lambda tz: abs(tz.utcoffset(dt.datetime(2000, 1, 1))),
-    )
-    # Timezones which have changed UTC offset; best ordered by name.
-    dynamic = [tz for tz in all_timezones if tz not in static]
-    return st.sampled_from(static + dynamic)
+    pass

@@ -26,15 +26,6 @@ class Entry(Generic[K, V]):
     score: int
     pins: int = 0
 
-    @property
-    def sort_key(self) -> tuple[int, ...]:
-        if self.pins == 0:
-            # Unpinned entries are sorted by score.
-            return (0, self.score)
-        else:
-            # Pinned entries sort after unpinned ones. Beyond that, we don't
-            # worry about their relative order.
-            return (1,)
 
 
 class GenericCache(Generic[K, V]):
@@ -75,21 +66,7 @@ class GenericCache(Generic[K, V]):
         # reordered without updating the index.
         self._threadlocal = threading.local()
 
-    @property
-    def keys_to_indices(self) -> dict[K, int]:
-        try:
-            return self._threadlocal.keys_to_indices
-        except AttributeError:
-            self._threadlocal.keys_to_indices = {}
-            return self._threadlocal.keys_to_indices
 
-    @property
-    def data(self) -> list[Entry[K, V]]:
-        try:
-            return self._threadlocal.data
-        except AttributeError:
-            self._threadlocal.data = []
-            return self._threadlocal.data
 
     def __len__(self) -> int:
         assert len(self.keys_to_indices) == len(self.data)
@@ -144,34 +121,20 @@ class GenericCache(Generic[K, V]):
         pinned multiple times, possibly changing its value, and will not be
         unpinned until the same number of calls to unpin have been made.
         """
-        self[key] = value
-
-        i = self.keys_to_indices[key]
-        entry = self.data[i]
-        entry.pins += 1
-        if entry.pins == 1:
-            self.__balance(i)
+        pass
 
     def unpin(self, key: K) -> None:
         """Undo one previous call to ``pin(key)``. The value stays the same.
         Once all calls are undone this key may be evicted as normal."""
-        i = self.keys_to_indices[key]
-        entry = self.data[i]
-        if entry.pins == 0:
-            raise ValueError(f"Key {key!r} has not been pinned")
-        entry.pins -= 1
-        if entry.pins == 0:
-            self.__balance(i)
+        pass
 
     def is_pinned(self, key: K) -> bool:
         """Returns True if the key is currently pinned."""
-        i = self.keys_to_indices[key]
-        return self.data[i].pins > 0
+        pass
 
     def clear(self) -> None:
         """Remove all keys, regardless of their pinned status."""
-        del self.data[:]
-        self.keys_to_indices.clear()
+        pass
 
     def __repr__(self) -> str:
         return "{" + ", ".join(f"{e.key!r}: {e.value!r}" for e in self.data) + "}"
@@ -190,7 +153,7 @@ class GenericCache(Generic[K, V]):
 
         Returns the new score for the key.
         """
-        return score
+        pass
 
     def on_evict(self, key: K, value: V, score: Any) -> Any:
         """Called after a key has been evicted, with the score it had had at
@@ -202,58 +165,23 @@ class GenericCache(Generic[K, V]):
         Asserts that all of the cache's invariants hold. When everything
         is working correctly this should be an expensive no-op.
         """
-        assert len(self.keys_to_indices) == len(self.data)
-        for i, e in enumerate(self.data):
-            assert self.keys_to_indices[e.key] == i
-            for j in [i * 2 + 1, i * 2 + 2]:
-                if j < len(self.data):
-                    assert e.sort_key <= self.data[j].sort_key, self.data
+        pass
 
-    def __entry_was_accessed(self, i: int) -> None:
-        entry = self.data[i]
-        new_score = self.on_access(entry.key, entry.value, entry.score)
-        if new_score != entry.score:
-            entry.score = new_score
-            # changing the score of a pinned entry cannot unbalance the heap, as
-            # we place all pinned entries after unpinned ones, regardless of score.
-            if entry.pins == 0:
-                self.__balance(i)
 
-    def __swap(self, i: int, j: int) -> None:
-        assert i < j
-        assert self.data[j].sort_key < self.data[i].sort_key
-        self.data[i], self.data[j] = self.data[j], self.data[i]
-        self.keys_to_indices[self.data[i].key] = i
-        self.keys_to_indices[self.data[j].key] = j
 
     def __balance(self, i: int) -> None:
         """When we have made a modification to the heap such that
         the heap property has been violated locally around i but previously
         held for all other indexes (and no other values have been modified),
         this fixes the heap so that the heap property holds everywhere."""
-        # bubble up (if score is too low for current position)
-        while (parent := (i - 1) // 2) >= 0:
-            if self.__out_of_order(parent, i):
-                self.__swap(parent, i)
-                i = parent
-            else:
-                break
-        # or bubble down (if score is too high for current position)
-        while children := [j for j in (2 * i + 1, 2 * i + 2) if j < len(self.data)]:
-            smallest_child = min(children, key=lambda j: self.data[j].sort_key)
-            if self.__out_of_order(i, smallest_child):
-                self.__swap(i, smallest_child)
-                i = smallest_child
-            else:
-                break
+        pass
 
     def __out_of_order(self, i: int, j: int) -> bool:
         """Returns True if the indices i, j are in the wrong order.
 
         i must be the parent of j.
         """
-        assert i == (j - 1) // 2
-        return self.data[j].sort_key < self.data[i].sort_key
+        pass
 
 
 class LRUReusedCache(GenericCache[K, V]):
@@ -277,15 +205,8 @@ class LRUReusedCache(GenericCache[K, V]):
         super().__init__(max_size)
         self.__tick: int = 0
 
-    def tick(self) -> int:
-        self.__tick += 1
-        return self.__tick
 
-    def new_entry(self, key: K, value: V) -> Any:
-        return (1, self.tick())
 
-    def on_access(self, key: K, value: V, score: Any) -> Any:
-        return (2, self.tick())
 
 
 class LRUCache(Generic[K, V]):
@@ -315,13 +236,6 @@ class LRUCache(Generic[K, V]):
         self.max_size = max_size
         self._threadlocal = threading.local()
 
-    @property
-    def cache(self) -> OrderedDict[K, V]:
-        try:
-            return self._threadlocal.cache
-        except AttributeError:
-            self._threadlocal.cache = OrderedDict()
-            return self._threadlocal.cache
 
     def __setitem__(self, key: K, value: V) -> None:
         self.cache[key] = value

@@ -279,78 +279,8 @@ _seen_modules: set = set()
 _sys_modules_len: int | None = None
 
 
-def _get_local_constants() -> Constants:
-    global _sys_modules_len, _local_constants
-
-    if sys.platform == "emscripten":  # pragma: no cover
-        # pyodide builds bundle the stdlib in a nonstandard location, like
-        # `/lib/python312.zip/heapq.py`. To avoid identifying the entirety of
-        # the stdlib as local code and slowing down on emscripten, instead return
-        # that nothing is local.
-        #
-        # pyodide may provide some way to distinguish stdlib/third-party/local
-        # code. I haven't looked into it. If they do, we should correctly implement
-        # ModuleLocation for pyodide instead of this.
-        return _local_constants
-
-    count_constants = len(_local_constants)
-    # We call this function once per HypothesisProvider instance, i.e. once per
-    # input, so it needs to be performant. The logic here is more complicated
-    # than necessary because of this.
-    #
-    # First, we check whether there are any new modules with a very cheap length
-    # check. This check can be fooled if a module is added while another module is
-    # removed, but the more correct check against tuple(sys.modules.keys()) is
-    # substantially more expensive. Such a new module would eventually be discovered
-    # if / when the length changes again in the future.
-    #
-    # If the length has changed, we find just modules we haven't seen before. Of
-    # those, we find the ones which correspond to local modules, and extract their
-    # constants.
-
-    # careful: store sys.modules length when we first check to avoid race conditions
-    # with other threads loading a module before we set _sys_modules_len.
-    if (sys_modules_len := len(sys.modules)) != _sys_modules_len:
-        new_modules = []
-        for name, module in list(sys.modules.items()):
-            try:
-                seen = module in _seen_modules
-            except TypeError:
-                # unhashable module (e.g. SimpleNamespace); fall back to name
-                seen = name in _seen_modules
-            if not seen:
-                new_modules.append((name, module))
-        # Repeated SortedSet unions are expensive. Do the initial unions on a
-        # set(), then do a one-time union with _local_constants after.
-        new_constants = Constants()
-        for name, module in new_modules:
-            if (
-                module_file := getattr(module, "__file__", None)
-            ) is not None and is_local_module_file(module_file):
-                new_constants |= constants_from_module(module)
-            try:
-                _seen_modules.add(module)
-            except TypeError:
-                _seen_modules.add(name)
-        _local_constants |= new_constants
-        _sys_modules_len = sys_modules_len
-
-    # if we add any new constant, invalidate the constant cache for permitted values.
-    # A more efficient approach would be invalidating just the keys with this
-    # choice_type.
-    if len(_local_constants) > count_constants:
-        CONSTANTS_CACHE.cache.clear()
-
-    return _local_constants
 
 
-@contextmanager
-def with_register_backend(name, provider_cls):
-    try:
-        AVAILABLE_PROVIDERS[name] = provider_cls
-        yield
-    finally:
-        del AVAILABLE_PROVIDERS[name]
 
 
 class _BackendInfoMsg(TypedDict):
@@ -558,7 +488,7 @@ class PrimitiveProvider(abc.ABC):
         subclasses are welcome to override this method to know when Hypothesis
         starts and ends the execution of a single test case.
         """
-        return contextlib.nullcontext()
+        pass
 
     def realize(self, value: T, *, for_failure: bool = False) -> T:
         """
@@ -577,7 +507,7 @@ class PrimitiveProvider(abc.ABC):
         ``for_failure`` is ``True``, if realization is truly impossible or if
         realization takes significantly longer than expected (say, 5 minutes).
         """
-        return value
+        pass
 
     def replay_choices(self, choices: tuple[ChoiceT, ...]) -> None:
         """
@@ -589,7 +519,7 @@ class PrimitiveProvider(abc.ABC):
         of high-code-coverage inputs discovered by
         `HypoFuzz <https://hypofuzz.com/>`_.
         """
-        return None
+        pass
 
     def observe_test_case(self) -> dict[str, Any]:
         """Called at the end of the test case when :ref:`observability
@@ -598,7 +528,7 @@ class PrimitiveProvider(abc.ABC):
         The return value should be a non-symbolic json-encodable dictionary,
         and will be included in observations as ``observation["metadata"]["backend"]``.
         """
-        return {}
+        pass
 
     def observe_information_messages(
         self, *, lifetime: LifetimeT
@@ -609,8 +539,7 @@ class PrimitiveProvider(abc.ABC):
         dictionaries to be delivered as individual information messages. Hypothesis
         adds the ``run_start`` timestamp and ``property`` name for you.
         """
-        assert lifetime in ("test_case", "test_function")
-        yield from []
+        pass
 
     def on_observation(self, observation: TestCaseObservation) -> None:  # noqa: B027
         """
@@ -725,337 +654,15 @@ class HypothesisProvider(PrimitiveProvider):
         super().__init__(conjecturedata)
         self._random = None if self._cd is None else self._cd._random
 
-    @cached_property
-    def _local_constants(self):
-        # defer computation of local constants until/if we need it
-        return _get_local_constants()
 
-    def _maybe_draw_constant(
-        self,
-        choice_type: ChoiceTypeT,
-        constraints: ChoiceConstraintsT,
-        *,
-        p: float = 0.05,
-    ) -> Optional["ConstantT"]:
-        assert self._random is not None
-        assert choice_type != "boolean"
-        # check whether we even want a constant before spending time computing
-        # and caching the allowed constants.
-        if self._random.random() > p:
-            return None
 
-        # note: this property access results in computation being done
-        assert self._local_constants is not None
 
-        key = (choice_type, choice_constraints_key(choice_type, constraints))
-        if key not in CONSTANTS_CACHE:
-            CONSTANTS_CACHE[key] = (
-                tuple(
-                    choice
-                    for choice in GLOBAL_CONSTANTS.set_for_type(choice_type)
-                    if choice_permitted(choice, constraints)
-                ),
-                tuple(
-                    choice
-                    for choice in self._local_constants.set_for_type(choice_type)
-                    if choice_permitted(choice, constraints)
-                ),
-            )
 
-        # split constants into two pools, so we still have a good chance to draw
-        # global constants even if there are many local constants.
-        global_constants, local_constants = CONSTANTS_CACHE[key]
-        constants_lists = ([global_constants] if global_constants else []) + (
-            [local_constants] if local_constants else []
-        )
-        if not constants_lists:
-            return None
 
-        # At this point, we've decided to use a constant. Now we select which pool
-        # to draw that constant from.
-        #
-        # Note that this approach has a different probability distribution than
-        # attempting a random.random for both global_constants and local_constants.
-        constants = self._random.choice(constants_lists)
-        return self._random.choice(constants)
 
-    def draw_boolean(
-        self,
-        p: float = 0.5,
-    ) -> bool:
-        assert self._random is not None
 
-        if p <= 0:
-            return False
-        if p >= 1:
-            return True
 
-        return self._random.random() < p
 
-    def draw_integer(
-        self,
-        min_value: int | None = None,
-        max_value: int | None = None,
-        *,
-        weights: dict[int, float] | None = None,
-        shrink_towards: int = 0,
-    ) -> int:
-        assert self._cd is not None
-        if (
-            constant := self._maybe_draw_constant(
-                "integer",
-                {
-                    "min_value": min_value,
-                    "max_value": max_value,
-                    "weights": weights,
-                    "shrink_towards": shrink_towards,
-                },
-            )
-        ) is not None:
-            assert isinstance(constant, int)
-            return constant
-
-        center = 0
-        if min_value is not None:
-            center = max(min_value, center)
-        if max_value is not None:
-            center = min(max_value, center)
-
-        if weights is not None:
-            assert min_value is not None
-            assert max_value is not None
-
-            # format of weights is a mapping of ints to p, where sum(p) < 1.
-            # The remaining probability mass is uniformly distributed over
-            # *all* ints (not just the unmapped ones; this is somewhat undesirable,
-            # but simplifies things).
-            #
-            # We assert that sum(p) is strictly less than 1 because it simplifies
-            # handling forced values when we can force into the unmapped probability
-            # mass. We should eventually remove this restriction.
-            sampler = Sampler(
-                [1 - sum(weights.values()), *weights.values()], observe=False
-            )
-            # if we're forcing, it's easiest to force into the unmapped probability
-            # mass and then force the drawn value after.
-            idx = sampler.sample(self._cd)
-
-            if idx == 0:
-                return self._draw_bounded_integer(min_value, max_value)
-            # implicit reliance on dicts being sorted for determinism
-            return list(weights)[idx - 1]
-
-        if min_value is None and max_value is None:
-            return self._draw_unbounded_integer()
-
-        if min_value is None:
-            assert max_value is not None
-            probe = max_value + 1
-            while max_value < probe:
-                probe = center + self._draw_unbounded_integer()
-            return probe
-
-        if max_value is None:
-            assert min_value is not None
-            probe = min_value - 1
-            while probe < min_value:
-                probe = center + self._draw_unbounded_integer()
-            return probe
-
-        return self._draw_bounded_integer(min_value, max_value)
-
-    def draw_float(
-        self,
-        *,
-        min_value: float = -math.inf,
-        max_value: float = math.inf,
-        allow_nan: bool = True,
-        smallest_nonzero_magnitude: float,
-    ) -> float:
-        assert self._random is not None
-
-        constraints: FloatConstraints = {
-            "min_value": min_value,
-            "max_value": max_value,
-            "allow_nan": allow_nan,
-            "smallest_nonzero_magnitude": smallest_nonzero_magnitude,
-        }
-        if (
-            constant := self._maybe_draw_constant("float", constraints, p=0.15)
-        ) is not None:
-            assert isinstance(constant, float)
-            return constant
-
-        # on top of the probability to draw a constant float, we independently
-        # upweight 0.0/-0.0, math.inf, -math.inf, nans, and boundary values.
-        weird_floats = [
-            f
-            for f in [
-                0.0,
-                -0.0,
-                math.inf,
-                -math.inf,
-                math.nan,
-                -math.nan,
-                SIGNALING_NAN,
-                -SIGNALING_NAN,
-                min_value,
-                next_up(min_value),
-                min_value + 1,
-                max_value - 1,
-                next_down(max_value),
-                max_value,
-            ]
-            if choice_permitted(f, constraints)
-        ]
-
-        if weird_floats and self._random.random() < 0.05:
-            return self._random.choice(weird_floats)
-
-        clamper = make_float_clamper(
-            min_value,
-            max_value,
-            smallest_nonzero_magnitude=smallest_nonzero_magnitude,
-            allow_nan=allow_nan,
-        )
-
-        result = self._draw_float()
-        if allow_nan and math.isnan(result):
-            clamped = result  # pragma: no cover
-        else:
-            clamped = clamper(result)
-        if float_to_int(clamped) != float_to_int(result) and not (
-            math.isnan(result) and allow_nan
-        ):
-            result = clamped
-        return result
-
-    def draw_string(
-        self,
-        intervals: IntervalSet,
-        *,
-        min_size: int = 0,
-        max_size: int = COLLECTION_DEFAULT_MAX_SIZE,
-    ) -> str:
-        assert self._cd is not None
-        assert self._random is not None
-
-        if len(intervals) == 0:
-            return ""
-
-        if (
-            constant := self._maybe_draw_constant(
-                "string",
-                {"intervals": intervals, "min_size": min_size, "max_size": max_size},
-            )
-        ) is not None:
-            assert isinstance(constant, str)
-            return constant
-
-        average_size = min(
-            max(min_size * 2, min_size + 5),
-            0.5 * (min_size + max_size),
-        )
-
-        chars = []
-        elements = many(
-            self._cd,
-            min_size=min_size,
-            max_size=max_size,
-            average_size=average_size,
-            observe=False,
-        )
-        while elements.more():
-            if len(intervals) > 256:
-                if self.draw_boolean(0.2):
-                    i = self._random.randint(256, len(intervals) - 1)
-                else:
-                    i = self._random.randint(0, 255)
-            else:
-                i = self._random.randint(0, len(intervals) - 1)
-
-            chars.append(intervals.char_in_shrink_order(i))
-
-        return "".join(chars)
-
-    def draw_bytes(
-        self,
-        min_size: int = 0,
-        max_size: int = COLLECTION_DEFAULT_MAX_SIZE,
-    ) -> bytes:
-        assert self._cd is not None
-        assert self._random is not None
-
-        if (
-            constant := self._maybe_draw_constant(
-                "bytes", {"min_size": min_size, "max_size": max_size}
-            )
-        ) is not None:
-            assert isinstance(constant, bytes)
-            return constant
-
-        buf = bytearray()
-        average_size = min(
-            max(min_size * 2, min_size + 5),
-            0.5 * (min_size + max_size),
-        )
-        elements = many(
-            self._cd,
-            min_size=min_size,
-            max_size=max_size,
-            average_size=average_size,
-            observe=False,
-        )
-        while elements.more():
-            buf += self._random.randbytes(1)
-
-        return bytes(buf)
-
-    def _draw_float(self) -> float:
-        assert self._random is not None
-
-        f = lex_to_float(self._random.getrandbits(64))
-        sign = 1 if self._random.getrandbits(1) else -1
-        return sign * f
-
-    def _draw_unbounded_integer(self) -> int:
-        assert self._cd is not None
-        assert self._random is not None
-
-        size = INT_SIZES[INT_SIZES_SAMPLER.sample(self._cd)]
-
-        r = self._random.getrandbits(size)
-        sign = r & 1
-        r >>= 1
-        if sign:
-            r = -r
-        return r
-
-    def _draw_bounded_integer(
-        self,
-        lower: int,
-        upper: int,
-        *,
-        vary_size: bool = True,
-    ) -> int:
-        assert lower <= upper
-        assert self._cd is not None
-        assert self._random is not None
-
-        if lower == upper:
-            return lower
-
-        bits = (upper - lower).bit_length()
-        if bits > 24 and vary_size and self._random.random() < 7 / 8:
-            # For large ranges, we combine the uniform random distribution
-            # with a weighting scheme with moderate chance.  Cutoff at 2 ** 24 so that our
-            # choice of unicode characters is uniform but the 32bit distribution is not.
-            idx = INT_SIZES_SAMPLER.sample(self._cd)
-            cap_bits = min(bits, INT_SIZES[idx])
-            upper = min(upper, lower + 2**cap_bits - 1)
-            return self._random.randint(lower, upper)
-
-        return self._random.randint(lower, upper)
 
 
 # Masks for masking off the first byte of an n-bit buffer.
@@ -1075,146 +682,20 @@ class BytestringProvider(PrimitiveProvider):
         self.index = 0
         self.drawn = bytearray()
 
-    def _draw_bits(self, n):
-        if n == 0:  # pragma: no cover
-            return 0
-        n_bytes = bits_to_bytes(n)
-        if self.index + n_bytes > len(self.bytestring):
-            self._cd.mark_overrun()
-        buf = bytearray(self.bytestring[self.index : self.index + n_bytes])
-        self.index += n_bytes
 
-        buf[0] &= BYTE_MASKS[n % 8]
-        buf = bytes(buf)
-        self.drawn += buf
-        return int_from_bytes(buf)
 
-    def draw_boolean(
-        self,
-        p: float = 0.5,
-    ) -> bool:
-        if p <= 0:
-            return False
-        if p >= 1:
-            return True
 
-        # always use one byte for booleans to maintain constant draw size.
-        # If a probability requires more than 8 bits to represent precisely,
-        # the result will be slightly biased, but not badly.
-        bits = 8
-        size = 2**bits
-        # always leave at least one value that can be true, even for very small
-        # p.
-        falsey = max(1, math.floor(size * (1 - p)))
-        n = self._draw_bits(bits)
-        return n >= falsey
 
-    def draw_integer(
-        self,
-        min_value: int | None = None,
-        max_value: int | None = None,
-        *,
-        weights: dict[int, float] | None = None,
-        shrink_towards: int = 0,
-    ) -> int:
-        assert self._cd is not None
 
-        # we explicitly ignore integer weights for now, as they are likely net
-        # negative on fuzzer performance.
 
-        if min_value is None and max_value is None:
-            min_value = -(2**127)
-            max_value = 2**127 - 1
-        elif min_value is None:
-            assert max_value is not None
-            min_value = max_value - 2**64
-        elif max_value is None:
-            assert min_value is not None
-            max_value = min_value + 2**64
-
-        if min_value == max_value:
-            return min_value
-
-        bits = (max_value - min_value).bit_length()
-        value = self._draw_bits(bits)
-        while not (min_value <= value <= max_value):
-            value = self._draw_bits(bits)
-        return value
-
-    def draw_float(
-        self,
-        *,
-        min_value: float = -math.inf,
-        max_value: float = math.inf,
-        allow_nan: bool = True,
-        smallest_nonzero_magnitude: float,
-    ) -> float:
-        n = self._draw_bits(64)
-        sign = -1 if n >> 64 else 1
-        f = sign * lex_to_float(n & ((1 << 64) - 1))
-        clamper = make_float_clamper(
-            min_value,
-            max_value,
-            smallest_nonzero_magnitude=smallest_nonzero_magnitude,
-            allow_nan=allow_nan,
-        )
-        return clamper(f)
-
-    def _draw_collection(self, min_size, max_size, *, alphabet_size):
-        average_size = min(
-            max(min_size * 2, min_size + 5),
-            0.5 * (min_size + max_size),
-        )
-        elements = many(
-            self._cd,
-            min_size=min_size,
-            max_size=max_size,
-            average_size=average_size,
-            observe=False,
-        )
-        values = []
-        while elements.more():
-            values.append(self.draw_integer(0, alphabet_size - 1))
-        return values
-
-    def draw_string(
-        self,
-        intervals: IntervalSet,
-        *,
-        min_size: int = 0,
-        max_size: int = COLLECTION_DEFAULT_MAX_SIZE,
-    ) -> str:
-        values = self._draw_collection(min_size, max_size, alphabet_size=len(intervals))
-        return "".join(chr(intervals[v]) for v in values)
-
-    def draw_bytes(
-        self,
-        min_size: int = 0,
-        max_size: int = COLLECTION_DEFAULT_MAX_SIZE,
-    ) -> bytes:
-        values = self._draw_collection(min_size, max_size, alphabet_size=2**8)
-        return bytes(values)
 
 
 class URandom(Random):
     # we reimplement a Random instance instead of using SystemRandom, because
     # os.urandom is not guaranteed to read from /dev/urandom.
 
-    @staticmethod
-    def _urandom(size: int) -> bytes:
-        with open("/dev/urandom", "rb") as f:
-            return f.read(size)
 
-    def getrandbits(self, k: int) -> int:
-        assert k >= 0
-        size = bits_to_bytes(k)
-        n = int_from_bytes(self._urandom(size))
-        # trim excess bits
-        return n >> (size * 8 - k)
 
-    def random(self) -> float:
-        # adapted from random.SystemRandom.random
-        return (int_from_bytes(self._urandom(7)) >> 3) * (2**-53)
 
 
 class URandomProvider(HypothesisProvider):

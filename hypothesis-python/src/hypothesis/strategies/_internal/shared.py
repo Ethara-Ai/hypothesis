@@ -30,27 +30,6 @@ class SharedStrategy(SearchStrategy[Ex]):
         else:
             return f"shared({self.base!r})"
 
-    def calc_label(self) -> int:
-        return self.base.calc_label()
 
     # Ideally would be -> Ex, but key collisions with different-typed values are
     # possible. See https://github.com/HypothesisWorks/hypothesis/issues/4301.
-    def do_draw(self, data: ConjectureData) -> Any:
-        key = self.key or self
-        if key not in data._shared_strategy_draws:
-            drawn = data.draw(self.base)
-            data._shared_strategy_draws[key] = (drawn, self)
-        else:
-            drawn, other = data._shared_strategy_draws[key]
-
-            # Check that the strategies shared under this key are equivalent
-            if self.label != other.label:
-                warnings.warn(
-                    f"Different strategies are shared under {key=}. This"
-                    " risks drawing values that are not valid examples for the strategy,"
-                    " or that have a narrower range than expected."
-                    f" Conflicting strategies: ({self!r}, {other!r}).",
-                    HypothesisWarning,
-                    stacklevel=1,
-                )
-        return drawn

@@ -34,18 +34,6 @@ Func = TypeVar("Func", bound=Callable)
 pretty_file_name_cache: dict[str, str] = {}
 
 
-def pretty_file_name(f):
-    try:
-        return pretty_file_name_cache[f]
-    except KeyError:
-        pass
-
-    parts = f.split(os.path.sep)
-    if "hypothesis" in parts:  # pragma: no branch
-        parts = parts[-parts[::-1].index("hypothesis") :]
-    result = os.path.sep.join(parts)
-    pretty_file_name_cache[f] = result
-    return result
 
 
 IN_COVERAGE_TESTS = os.getenv("HYPOTHESIS_INTERNAL_COVERAGE") == "true"
@@ -58,52 +46,10 @@ if IN_COVERAGE_TESTS:
 
     written: set[tuple[str, bool]] = set()
 
-    def record_branch(name, value):
-        key = (name, value)
-        if key in written:
-            return
-        written.add(key)
-        with open(f"branch-check-{os.getpid()}", mode="a", encoding="utf-8") as log:
-            log.write(json.dumps({"name": name, "value": value}) + "\n")
 
-    @contextmanager
-    def check_block(name, depth):
-        # We add an extra two callers to the stack: One for the contextmanager
-        # function, one for our actual caller, so we want to go two extra
-        # stack frames up.
-        caller = sys._getframe(depth + 2)
-        fname = pretty_file_name(caller.f_code.co_filename)
-        local_description = f"{name} at {fname}:{caller.f_lineno}"
-        try:
-            description_stack.append(local_description)
-            description = " in ".join(reversed(description_stack)) + " passed"
-            yield
-            record_branch(description, True)
-        except BaseException:
-            record_branch(description, False)
-            raise
-        finally:
-            description_stack.pop()
 
-    @contextmanager
-    def check(name):
-        with check_block(name, 2):
-            yield
 
-    def check_function(f: Func) -> Func:
-        @proxies(f)
-        def accept(*args, **kwargs):
-            # depth of 2 because of the proxy function calling us.
-            with check_block(f.__name__, 2):
-                return f(*args, **kwargs)
-
-        return accept
 
 else:  # pragma: no cover
 
-    def check_function(f: Func) -> Func:
-        return f
 
-    @contextmanager
-    def check(name):
-        yield

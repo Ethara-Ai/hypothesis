@@ -21,19 +21,5 @@ class DynamicVariable(Generic[T]):
         self.default = default
         self.data = threading.local()
 
-    @property
-    def value(self) -> T:
-        return getattr(self.data, "value", self.default)
 
-    @value.setter
-    def value(self, value: T) -> None:
-        self.data.value = value
 
-    @contextmanager
-    def with_value(self, value: T) -> Generator[None, None, None]:
-        old_value = self.value
-        try:
-            self.data.value = value
-            yield
-        finally:
-            self.data.value = old_value

@@ -101,17 +101,12 @@ def _safe_getattr(obj: object, attr: str, default: Any | None = None) -> Any:
     rather than raising.
 
     """
-    try:
-        return getattr(obj, attr, default)
-    except Exception:
-        return default
+    pass
 
 
 def pretty(obj: object, *, cycle: bool = False) -> str:
     """Pretty print the object's representation."""
-    printer = RepresentationPrinter()
-    printer.pretty(obj, cycle=cycle)
-    return printer.getvalue()
+    pass
 
 
 class IDKey:
@@ -195,120 +190,12 @@ class RepresentationPrinter:
 
     def pretty(self, obj: object, *, cycle: bool = False) -> None:
         """Pretty print the given object."""
-        obj_id = id(obj)
-        cycle = cycle or obj_id in self.stack
-        self.stack.append(obj_id)
-        try:
-            with self.group():
-                obj_class = _safe_getattr(obj, "__class__", None) or type(obj)
-                # First try to find registered singleton printers for the type.
-                try:
-                    printer = self.singleton_pprinters[obj_id]
-                except (TypeError, KeyError):
-                    pass
-                else:
-                    return printer(obj, self, cycle)
+        pass
 
-                # Look for the _repr_pretty_ method which allows users
-                # to define custom pretty printing.
-                # Some objects automatically create any requested
-                # attribute. Try to ignore most of them by checking for
-                # callability.
-                pretty_method = _safe_getattr(obj, "_repr_pretty_", None)
-                if callable(pretty_method):
-                    return pretty_method(self, cycle)
-
-                # Check for object-specific printers which show how this
-                # object was constructed (a Hypothesis special feature).
-                # This must come before type_pprinters so that sub-argument
-                # comments are shown for tuples/dicts/etc.
-                printers = self.known_object_printers[IDKey(obj)]
-                if len(printers) == 1:
-                    return printers[0](obj, self, cycle)
-                if printers:
-                    # Multiple registered functions for the same object (due to
-                    # caching, small ints, etc). Use the first if all produce
-                    # the same string; otherwise pretend none were registered.
-                    strs = set()
-                    for f in printers:
-                        p = RepresentationPrinter()
-                        f(obj, p, cycle)
-                        strs.add(p.getvalue())
-                    if len(strs) == 1:
-                        return printers[0](obj, self, cycle)
-
-                # Next walk the mro and check for either:
-                #   1) a registered printer
-                #   2) a _repr_pretty_ method
-                for cls in obj_class.__mro__:
-                    if cls in self.type_pprinters:
-                        # printer registered in self.type_pprinters
-                        return self.type_pprinters[cls](obj, self, cycle)
-                    else:
-                        # Check if the given class is specified in the deferred type
-                        # registry; move it to the regular type registry if so.
-                        key = (
-                            _safe_getattr(cls, "__module__", None),
-                            _safe_getattr(cls, "__name__", None),
-                        )
-                        if key in self.deferred_pprinters:
-                            # Move the printer over to the regular registry.
-                            printer = self.deferred_pprinters.pop(key)
-                            self.type_pprinters[cls] = printer
-                            return printer(obj, self, cycle)
-                        else:
-                            if hasattr(cls, "__attrs_attrs__"):  # pragma: no cover
-                                return pprint_fields(
-                                    obj,
-                                    self,
-                                    cycle,
-                                    [at.name for at in cls.__attrs_attrs__ if at.init],
-                                )
-                            if hasattr(cls, "__dataclass_fields__"):
-                                return pprint_fields(
-                                    obj,
-                                    self,
-                                    cycle,
-                                    [
-                                        k
-                                        for k, v in cls.__dataclass_fields__.items()
-                                        if v.init
-                                    ],
-                                )
-
-                # A user-provided repr. Find newlines and replace them with p.break_()
-                return _repr_pprint(obj, self, cycle)
-        finally:
-            self.stack.pop()
-
-    def _break_outer_groups(self) -> None:
-        while self.max_width < self.output_width + self.buffer_width:
-            group = self.group_queue.deq()
-            if not group:
-                return
-            while group.breakables:
-                x = self.buffer.popleft()
-                self.output_width = x.output(self.output, self.output_width)
-                self.buffer_width -= x.width
-            while self.buffer and isinstance(self.buffer[0], Text):
-                x = self.buffer.popleft()
-                self.output_width = x.output(self.output, self.output_width)
-                self.buffer_width -= x.width
 
     def text(self, obj: str) -> None:
         """Add literal text to the output."""
-        width = len(obj)
-        if self.buffer:
-            text = self.buffer[-1]
-            if not isinstance(text, Text):
-                text = Text()
-                self.buffer.append(text)
-            text.add(obj, width)
-            self.buffer_width += width
-            self._break_outer_groups()
-        else:
-            self.output.write(obj)
-            self.output_width += width
+        pass
 
     def breakable(self, sep: str = " ") -> None:
         """Add a breakable separator to the output.
@@ -318,34 +205,17 @@ class RepresentationPrinter:
         which default to one space.
 
         """
-        width = len(sep)
-        group = self.group_stack[-1]
-        if group.want_break:
-            self.flush()
-            self.output.write("\n" + " " * self.indentation)
-            self.output_width = self.indentation
-            self.buffer_width = 0
-        else:
-            self.buffer.append(Breakable(sep, width, self))
-            self.buffer_width += width
-            self._break_outer_groups()
+        pass
 
     def break_(self) -> None:
         """Explicitly insert a newline into the output, maintaining correct
         indentation."""
-        self.flush()
-        self.output.write("\n" + " " * self.indentation)
-        self.output_width = self.indentation
-        self.buffer_width = 0
+        pass
 
     @contextmanager
     def indent(self, indent: int) -> Generator[None, None, None]:
         """`with`-statement support for indenting/dedenting."""
-        self.indentation += indent
-        try:
-            yield
-        finally:
-            self.indentation -= indent
+        pass
 
     @contextmanager
     def group(
@@ -359,11 +229,7 @@ class RepresentationPrinter:
         (usually the width of the opening text), the second and third the
         opening and closing delimiters.
         """
-        self.begin_group(indent=indent, open=open)
-        try:
-            yield
-        finally:
-            self.end_group(dedent=indent, close=close)
+        pass
 
     def begin_group(self, indent: int = 0, open: str = "") -> None:
         """Use the `with group(...) context manager instead.
@@ -371,79 +237,21 @@ class RepresentationPrinter:
         The begin_group() and end_group() methods are for IPython compatibility only;
         see https://github.com/HypothesisWorks/hypothesis/issues/3721 for details.
         """
-        if open:
-            self.text(open)
-        group = Group(self.group_stack[-1].depth + 1)
-        self.group_stack.append(group)
-        self.group_queue.enq(group)
-        self.indentation += indent
+        pass
 
     def end_group(self, dedent: int = 0, close: str = "") -> None:
         """See begin_group()."""
-        self.indentation -= dedent
-        group = self.group_stack.pop()
-        if not group.breakables:
-            self.group_queue.remove(group)
-        if close:
-            self.text(close)
+        pass
 
     def _enumerate(self, seq: Iterable[T]) -> Generator[tuple[int, T], None, None]:
         """Like enumerate, but with an upper limit on the number of items."""
-        for idx, x in enumerate(seq):
-            if self.max_seq_length and idx >= self.max_seq_length:
-                self.text(",")
-                self.breakable()
-                self.text("...")
-                return
-            yield idx, x
+        pass
 
     def flush(self) -> None:
         """Flush data that is left in the buffer."""
-        for data in self.buffer:
-            self.output_width += data.output(self.output, self.output_width)
-        self.buffer.clear()
-        self.buffer_width = 0
+        pass
 
-    def getvalue(self) -> str:
-        assert isinstance(self.output, StringIO)
-        self.flush()
-        return self.output.getvalue()
 
-    def maybe_repr_known_object_as_call(
-        self,
-        obj: object,
-        cycle: bool,
-        name: str,
-        args: Sequence[object],
-        kwargs: dict[str, object],
-        arg_labels: ArgLabelsT | None = None,
-    ) -> None:
-        # pprint this object as a call, _unless_ the call would be invalid syntax
-        # and the repr would be valid and there are not comments on arguments.
-        if cycle:
-            return self.text("<...>")
-        # Look up comments from slice_comments if we have arg_labels
-        comments = {}
-        if arg_labels is not None:
-            for key, sr in arg_labels.items():
-                if sr in self.slice_comments:
-                    comments[key] = self.slice_comments[sr]
-        # If there are comments, we must use our call-style repr regardless of syntax
-        if not comments:
-            with suppress(Exception):
-                # Check whether the repr is valid syntax:
-                ast.parse(repr(obj))
-                # Given that the repr is valid syntax, check the call:
-                p = RepresentationPrinter()
-                p.stack = self.stack.copy()
-                p.known_object_printers = self.known_object_printers
-                p.repr_call(name, args, kwargs)
-                # If the call is not valid syntax, use the repr
-                try:
-                    ast.parse(p.getvalue())
-                except Exception:
-                    return _repr_pprint(obj, self, cycle)
-        return self.repr_call(name, args, kwargs, arg_slices=arg_labels)
 
     def repr_call(
         self,
@@ -464,60 +272,7 @@ class RepresentationPrinter:
         - arg_slices is a mapping from pos-idx or keyword to (start_idx, end_idx)
           of the Conjecture buffer, by which we can look up comments to add.
         """
-        assert isinstance(func_name, str)
-        if func_name.startswith(("lambda:", "lambda ")):
-            func_name = f"({func_name})"
-        self.text(func_name)
-        # Build list of (label, value) pairs. Labels are "arg[i]" for positional
-        # args, or the keyword name. Skip slices already commented at a higher level.
-        all_args = [(f"arg[{i}]", v) for i, v in enumerate(args)]
-        all_args += list(kwargs.items())
-        arg_slices = arg_slices or {}
-        comments: dict[str, tuple[str, tuple[int, int]]] = {}
-        for label, sr in arg_slices.items():
-            if sr in self.slice_comments and sr not in self._commented_slices:
-                comments[label] = (self.slice_comments[sr], sr)
-
-        if leading_comment or any(k in comments for k, _ in all_args):
-            # We have to split one arg per line in order to leave comments on them.
-            force_split = True
-        if force_split is None:
-            # We're OK with printing this call on a single line, but will it fit?
-            # If not, we'd rather fall back to one-argument-per-line instead.
-            p = RepresentationPrinter()
-            p.stack = self.stack.copy()
-            p.known_object_printers = self.known_object_printers
-            p.repr_call("_" * self.output_width, args, kwargs, force_split=False)
-            s = p.getvalue()
-            force_split = "\n" in s
-
-        with self.group(indent=4, open="(", close=""):
-            for i, (label, v) in enumerate(all_args):
-                if force_split:
-                    if i == 0 and leading_comment:
-                        self.break_()
-                        self.text(leading_comment)
-                    self.break_()
-                else:
-                    assert leading_comment is None  # only passed by top-level report
-                    self.breakable(" " if i else "")
-                if not label.startswith("arg["):
-                    self.text(f"{label}=")
-                # Mark slice as commented BEFORE printing value, so nested printers skip it
-                entry = comments.get(label)
-                if entry:
-                    self._commented_slices.add(entry[1])
-                if avoid_realization:
-                    self.text("<symbolic>")
-                else:
-                    self.pretty(v)
-                if force_split or i + 1 < len(all_args):
-                    self.text(",")
-                if entry:
-                    self.text(f"  # {entry[0]}")
-        if all_args and force_split:
-            self.break_()
-        self.text(")")  # after dedent
+        pass
 
 
 class Printable:
@@ -530,14 +285,7 @@ class Text(Printable):
         self.objs: list[str] = []
         self.width: int = 0
 
-    def output(self, stream: TextIOBase, output_width: int) -> int:
-        for obj in self.objs:
-            stream.write(obj)
-        return output_width + self.width
 
-    def add(self, obj: str, width: int) -> None:
-        self.objs.append(obj)
-        self.width += width
 
 
 class Breakable(Printable):
@@ -549,15 +297,6 @@ class Breakable(Printable):
         self.group = pretty.group_stack[-1]
         self.group.breakables.append(self)
 
-    def output(self, stream: TextIOBase, output_width: int) -> int:
-        self.group.breakables.popleft()
-        if self.group.want_break:
-            stream.write("\n" + " " * self.indentation)
-            return self.indentation
-        if not self.group.breakables:
-            self.pretty.group_queue.remove(self.group)
-        stream.write(self.obj)
-        return output_width + self.width
 
 
 class Group(Printable):
@@ -573,29 +312,8 @@ class GroupQueue:
         for group in groups:
             self.enq(group)
 
-    def enq(self, group: Group) -> None:
-        depth = group.depth
-        while depth > len(self.queue) - 1:
-            self.queue.append([])
-        self.queue[depth].append(group)
 
-    def deq(self) -> Group | None:
-        for stack in self.queue:
-            for idx, group in enumerate(reversed(stack)):
-                if group.breakables:
-                    del stack[idx]
-                    group.want_break = True
-                    return group
-            for group in stack:
-                group.want_break = True
-            del stack[:]
-        return None
 
-    def remove(self, group: Group) -> None:
-        try:
-            self.queue[group.depth].remove(group)
-        except ValueError:
-            pass
 
 
 def _seq_pprinter_factory(start: str, end: str, basetype: type) -> PrettyPrintFunction:
@@ -603,39 +321,9 @@ def _seq_pprinter_factory(start: str, end: str, basetype: type) -> PrettyPrintFu
 
     Used by the default pprint for tuples, dicts, and lists.
     """
-
-    def inner(
-        obj: tuple[object] | list[object], p: RepresentationPrinter, cycle: bool
-    ) -> None:
-        typ = type(obj)
-        if (
-            basetype is not None
-            and typ is not basetype
-            and typ.__repr__ != basetype.__repr__  # type: ignore[comparison-overlap]
-        ):
-            # If the subclass provides its own repr, use it instead.
-            return p.text(typ.__repr__(obj))
-
-        if cycle:
-            return p.text(start + "..." + end)
-        step = len(start)
-        with p.group(step, start, end):
-            for idx, x in p._enumerate(obj):
-                if idx:
-                    p.text(",")
-                    p.breakable()
-                p.pretty(x)
-            if len(obj) == 1 and type(obj) is tuple:
-                # Special case for 1-item tuples.
-                p.text(",")
-
-    return inner
+    pass
 
 
-def get_class_name(cls: type[object]) -> str:
-    class_name = _safe_getattr(cls, "__qualname__", cls.__name__)
-    assert isinstance(class_name, str)
-    return class_name
 
 
 def _set_pprinter_factory(
@@ -643,44 +331,7 @@ def _set_pprinter_factory(
 ) -> PrettyPrintFunction:
     """Factory that returns a pprint function useful for sets and
     frozensets."""
-
-    def inner(
-        obj: set[Any] | frozenset[Any],
-        p: RepresentationPrinter,
-        cycle: bool,
-    ) -> None:
-        typ = type(obj)
-        if (
-            basetype is not None
-            and typ is not basetype
-            and typ.__repr__ != basetype.__repr__
-        ):
-            # If the subclass provides its own repr, use it instead.
-            return p.text(typ.__repr__(obj))
-
-        if cycle:
-            return p.text(start + "..." + end)
-        if not obj:
-            # Special case.
-            p.text(get_class_name(basetype) + "()")
-        else:
-            step = len(start)
-            with p.group(step, start, end):
-                # Like dictionary keys, try to sort the items if there aren't too many
-                items: Iterable[object] = obj
-                if not (p.max_seq_length and len(obj) >= p.max_seq_length):
-                    try:
-                        items = sorted(obj)
-                    except Exception:
-                        # Sometimes the items don't sort.
-                        pass
-                for idx, x in p._enumerate(items):
-                    if idx:
-                        p.text(",")
-                        p.breakable()
-                    p.pretty(x)
-
-    return inner
+    pass
 
 
 def _dict_pprinter_factory(
@@ -688,130 +339,29 @@ def _dict_pprinter_factory(
 ) -> PrettyPrintFunction:
     """Factory that returns a pprint function used by the default pprint of
     dicts and dict proxies."""
-
-    def inner(obj: dict[object, object], p: RepresentationPrinter, cycle: bool) -> None:
-        typ = type(obj)
-        if (
-            basetype is not None
-            and typ is not basetype
-            and typ.__repr__ != basetype.__repr__
-        ):
-            # If the subclass provides its own repr, use it instead.
-            return p.text(typ.__repr__(obj))
-
-        if cycle:
-            return p.text("{...}")
-        with (
-            p.group(1, start, end),
-            # If the dict contains both "" and b"" (empty string and empty bytes), we
-            # ignore the BytesWarning raised by `python -bb` mode.  We can't use
-            # `.items()` because it might be a non-`dict` type of mapping.
-            warnings.catch_warnings(),
-        ):
-            warnings.simplefilter("ignore", BytesWarning)
-            for idx, key in p._enumerate(obj):
-                if idx:
-                    p.text(",")
-                    p.breakable()
-                p.pretty(key)
-                p.text(": ")
-                p.pretty(obj[key])
-
-    inner.__name__ = f"_dict_pprinter_factory({start!r}, {end!r}, {basetype!r})"
-    return inner
+    pass
 
 
 def _super_pprint(obj: Any, p: RepresentationPrinter, cycle: bool) -> None:
     """The pprint for the super type."""
-    with p.group(8, "<super: ", ">"):
-        p.pretty(obj.__thisclass__)
-        p.text(",")
-        p.breakable()
-        p.pretty(obj.__self__)
+    pass
 
 
 def _re_pattern_pprint(obj: re.Pattern, p: RepresentationPrinter, cycle: bool) -> None:
     """The pprint function for regular expression patterns."""
-    p.text("re.compile(")
-    pattern = repr(obj.pattern)
-    if pattern[:1] in "uU":  # pragma: no cover
-        pattern = pattern[1:]
-        prefix = "ur"
-    else:
-        prefix = "r"
-    pattern = prefix + pattern.replace("\\\\", "\\")
-    p.text(pattern)
-    if obj.flags:
-        p.text(",")
-        p.breakable()
-        done_one = False
-        for flag in (
-            "TEMPLATE",
-            "IGNORECASE",
-            "LOCALE",
-            "MULTILINE",
-            "DOTALL",
-            "UNICODE",
-            "VERBOSE",
-            "DEBUG",
-        ):
-            if obj.flags & getattr(re, flag, 0):
-                if done_one:
-                    p.text("|")
-                p.text("re." + flag)
-                done_one = True
-    p.text(")")
+    pass
 
 
 def _type_pprint(obj: type[object], p: RepresentationPrinter, cycle: bool) -> None:
     """The pprint for classes and types."""
-    # Heap allocated types might not have the module attribute,
-    # and others may set it to None.
-
-    # Checks for a __repr__ override in the metaclass
-    # != rather than is not because pypy compatibility
-    if type(obj).__repr__ != type.__repr__:  # type: ignore[comparison-overlap]
-        _repr_pprint(obj, p, cycle)
-        return
-
-    mod = _safe_getattr(obj, "__module__", None)
-    try:
-        name = obj.__qualname__
-    except Exception:  # pragma: no cover
-        name = obj.__name__
-        if not isinstance(name, str):
-            name = "<unknown type>"
-
-    if mod in (None, "__builtin__", "builtins", "exceptions"):
-        p.text(name)
-    else:
-        p.text(mod + "." + name)
+    pass
 
 
 def _repr_pprint(obj: object, p: RepresentationPrinter, cycle: bool) -> None:
     """A pprint that just redirects to the normal repr function."""
-    # Find newlines and replace them with p.break_()
-    output = repr(obj)
-    for idx, output_line in enumerate(output.splitlines()):
-        if idx:
-            p.break_()
-        p.text(output_line)
+    pass
 
 
-def pprint_fields(
-    obj: object, p: RepresentationPrinter, cycle: bool, fields: Iterable[str]
-) -> None:
-    name = get_class_name(obj.__class__)
-    if cycle:
-        return p.text(f"{name}(...)")
-    with p.group(1, name + "(", ")"):
-        for idx, field in enumerate(fields):
-            if idx:
-                p.text(",")
-                p.breakable()
-            p.text(field)
-            p.text("=")
-            p.pretty(getattr(obj, field))
 
 
 def _get_slice_comment(
@@ -820,36 +370,12 @@ def _get_slice_comment(
     key: Any,
 ) -> tuple[str, tuple[int, int]] | None:
     """Look up a comment for a slice, if not already printed at a higher level."""
-    if (sr := arg_labels.get(key)) and sr in p.slice_comments:
-        if sr not in p._commented_slices:
-            return (p.slice_comments[sr], sr)
-    return None
+    pass
 
 
 def _tuple_pprinter(arg_labels: ArgLabelsT) -> PrettyPrintFunction:
     """Pretty printer for tuples that shows sub-argument comments."""
-
-    def inner(obj: tuple, p: RepresentationPrinter, cycle: bool) -> None:
-        if cycle:
-            return p.text("(...)")
-
-        get = lambda i: _get_slice_comment(p, arg_labels, f"arg[{i}]")
-        has_comments = any(get(i) for i in range(len(obj)))
-
-        with p.group(indent=4, open="(", close=""):
-            for idx, x in p._enumerate(obj):
-                p.break_() if has_comments else (p.breakable() if idx else None)
-                p.pretty(x)
-                if has_comments or idx + 1 < len(obj) or len(obj) == 1:
-                    p.text(",")
-                if entry := get(idx):
-                    p._commented_slices.add(entry[1])
-                    p.text(f"  # {entry[0]}")
-        if has_comments and obj:
-            p.break_()
-        p.text(")")
-
-    return inner
+    pass
 
 
 def _fixeddict_pprinter(
@@ -857,32 +383,7 @@ def _fixeddict_pprinter(
     mapping: dict[Any, Any],
 ) -> PrettyPrintFunction:
     """Pretty printer for fixed_dictionaries that shows sub-argument comments."""
-
-    def inner(obj: dict, p: RepresentationPrinter, cycle: bool) -> None:
-        if cycle:
-            return p.text("{...}")
-
-        get = lambda k: _get_slice_comment(p, arg_labels, k)
-        # Preserve mapping key order, then any optional keys (deduped)
-        keys = list(dict.fromkeys(k for k in [*mapping, *obj] if k in obj))
-        has_comments = any(get(k) for k in keys)
-
-        with p.group(indent=4, open="{", close=""):
-            for idx, key in p._enumerate(keys):
-                p.break_() if has_comments else (p.breakable() if idx else None)
-                p.pretty(key)
-                p.text(": ")
-                p.pretty(obj[key])
-                if has_comments or idx + 1 < len(keys):
-                    p.text(",")
-                if entry := get(key):
-                    p._commented_slices.add(entry[1])
-                    p.text(f"  # {entry[0]}")
-        if has_comments and obj:
-            p.break_()
-        p.text("}")
-
-    return inner
+    pass
 
 
 def _function_pprint(
@@ -891,49 +392,18 @@ def _function_pprint(
     cycle: bool,
 ) -> None:
     """Base pprint for all functions and builtin functions."""
-    from hypothesis.internal.reflection import get_pretty_function_description
-
-    p.text(get_pretty_function_description(obj))
+    pass
 
 
 def _exception_pprint(
     obj: BaseException, p: RepresentationPrinter, cycle: bool
 ) -> None:
     """Base pprint for all exceptions."""
-    name = getattr(obj.__class__, "__qualname__", obj.__class__.__name__)
-    if obj.__class__.__module__ not in ("exceptions", "builtins"):
-        name = f"{obj.__class__.__module__}.{name}"
-    step = len(name) + 1
-    with p.group(step, name + "(", ")"):
-        for idx, arg in enumerate(getattr(obj, "args", ())):
-            if idx:
-                p.text(",")
-                p.breakable()
-            p.pretty(arg)
+    pass
 
 
-def _repr_integer(obj: int, p: RepresentationPrinter, cycle: bool) -> None:
-    if abs(obj) < 1_000_000_000:
-        p.text(repr(obj))
-    elif abs(obj) < 10**640:
-        # add underscores for integers over ten decimal digits
-        p.text(f"{obj:#_d}")
-    else:
-        # for very very large integers, use hex because power-of-two bases are cheaper
-        # https://docs.python.org/3/library/stdtypes.html#integer-string-conversion-length-limitation
-        p.text(f"{obj:#_x}")
 
 
-def _repr_float_counting_nans(
-    obj: float, p: RepresentationPrinter, cycle: bool
-) -> None:
-    if isnan(obj):
-        if struct.pack("!d", abs(obj)) != struct.pack("!d", float("nan")):
-            show = hex(*struct.unpack("Q", struct.pack("d", obj)))
-            return p.text(f"struct.unpack('d', struct.pack('Q', {show}))[0]")
-        elif copysign(1.0, obj) == -1.0:
-            return p.text("-nan")
-    p.text(repr(obj))
 
 
 #: printers for builtin types
@@ -969,10 +439,7 @@ def for_type_by_name(
 ) -> PrettyPrintFunction | None:
     """Add a pretty printer for a type specified by the module and name of a
     type rather than the type object itself."""
-    key = (type_module, type_name)
-    oldfunc = _deferred_type_pprinters.get(key)
-    _deferred_type_pprinters[key] = func
-    return oldfunc
+    pass
 
 
 #: printers for the default singletons
@@ -981,69 +448,16 @@ _singleton_pprinters: dict[int, PrettyPrintFunction] = dict.fromkeys(
 )
 
 
-def _defaultdict_pprint(
-    obj: defaultdict[object, object], p: RepresentationPrinter, cycle: bool
-) -> None:
-    name = obj.__class__.__name__
-    with p.group(len(name) + 1, name + "(", ")"):
-        if cycle:
-            p.text("...")
-        else:
-            p.pretty(obj.default_factory)
-            p.text(",")
-            p.breakable()
-            p.pretty(dict(obj))
 
 
-def _ordereddict_pprint(
-    obj: OrderedDict[object, object], p: RepresentationPrinter, cycle: bool
-) -> None:
-    name = obj.__class__.__name__
-    with p.group(len(name) + 1, name + "(", ")"):
-        if cycle:
-            p.text("...")
-        elif obj:
-            p.pretty(list(obj.items()))
 
 
-def _deque_pprint(obj: deque[object], p: RepresentationPrinter, cycle: bool) -> None:
-    name = obj.__class__.__name__
-    with p.group(len(name) + 1, name + "(", ")"):
-        if cycle:
-            p.text("...")
-        else:
-            p.pretty(list(obj))
 
 
-def _counter_pprint(
-    obj: Counter[object], p: RepresentationPrinter, cycle: bool
-) -> None:
-    name = obj.__class__.__name__
-    with p.group(len(name) + 1, name + "(", ")"):
-        if cycle:
-            p.text("...")
-        elif obj:
-            p.pretty(dict(obj))
 
 
-def _repr_dataframe(
-    obj: object, p: RepresentationPrinter, cycle: bool
-) -> None:  # pragma: no cover
-    with p.indent(4):
-        p.break_()
-        _repr_pprint(obj, p, cycle)
-    p.break_()
 
 
-def _repr_enum(obj: Enum, p: RepresentationPrinter, cycle: bool) -> None:
-    tname = get_class_name(type(obj))
-    if isinstance(obj, Flag):
-        p.text(
-            " | ".join(f"{tname}.{x.name}" for x in type(obj) if x & obj == x)
-            or f"{tname}({obj.value!r})"  # if no matching members
-        )
-    else:
-        p.text(f"{tname}.{obj.name}")
 
 
 class _ReprDots:
@@ -1051,11 +465,6 @@ class _ReprDots:
         return "..."
 
 
-def _repr_partial(obj: partial[Any], p: RepresentationPrinter, cycle: bool) -> None:
-    args, kw = obj.args, obj.keywords
-    if cycle:
-        args, kw = (_ReprDots(),), {}
-    p.repr_call(pretty(type(obj)), (obj.func, *args), kw)
 
 
 for_type_by_name("collections", "defaultdict", _defaultdict_pprint)

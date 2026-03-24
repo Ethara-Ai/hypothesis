@@ -41,9 +41,6 @@ class JustStrategy(SampledFromStrategy[Ex]):
     for both JustStrategy and SampledFromStrategy.
     """
 
-    @property
-    def value(self) -> Ex:
-        return self.elements[0]
 
     def __repr__(self) -> str:
         suffix = "".join(
@@ -54,14 +51,7 @@ class JustStrategy(SampledFromStrategy[Ex]):
             return "none()" + suffix
         return f"just({get_pretty_function_description(self.value)}){suffix}"
 
-    def calc_is_cacheable(self, recur: RecurT) -> bool:
-        return is_hashable(self.value)
 
-    def do_filtered_draw(self, data: ConjectureData) -> Ex | UniqueIdentifier:
-        # The parent class's `do_draw` implementation delegates directly to
-        # `do_filtered_draw`, which we can greatly simplify in this case since
-        # we have exactly one value. (This also avoids drawing any data.)
-        return self._transform(self.value)
 
 
 @defines_strategy(eager=True)
@@ -76,7 +66,7 @@ def just(value: T) -> SearchStrategy[T]:
 
     Examples from this strategy do not shrink (because there is only one).
     """
-    return JustStrategy([value])
+    pass
 
 
 @defines_strategy(force_reusable_values=True)
@@ -86,34 +76,22 @@ def none() -> SearchStrategy[None]:
     Examples from this strategy do not shrink (because there is only
     one).
     """
-    return just(None)
+    pass
 
 
 class Nothing(SearchStrategy["Never"]):
-    def calc_is_empty(self, recur: RecurT) -> bool:
-        return True
 
     def do_draw(self, data: ConjectureData) -> NoReturn:
         # This method should never be called because draw() will mark the
         # data as invalid immediately because is_empty is True.
         raise NotImplementedError("This should never happen")
 
-    def calc_has_reusable_values(self, recur: RecurT) -> bool:
-        return True
 
     def __repr__(self) -> str:
         return "nothing()"
 
-    def map(self, pack: Callable[[Any], Any]) -> SearchStrategy["Never"]:
-        return self
 
-    def filter(self, condition: Callable[[Any], Any]) -> "SearchStrategy[Never]":
-        return self
 
-    def flatmap(
-        self, expand: Callable[[Any], "SearchStrategy[Any]"]
-    ) -> "SearchStrategy[Never]":
-        return self
 
 
 NOTHING = Nothing()
@@ -127,12 +105,10 @@ def nothing() -> SearchStrategy["Never"]:
 
     Examples from this strategy do not shrink (because there are none).
     """
-    return NOTHING
+    pass
 
 
 class BooleansStrategy(SearchStrategy[bool]):
-    def do_draw(self, data: ConjectureData) -> bool:
-        return data.draw_boolean()
 
     def __repr__(self) -> str:
         return "booleans()"

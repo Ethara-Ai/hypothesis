@@ -90,29 +90,4 @@ def ip_addresses(
 
     If you pass both ``v`` and ``network``, they must be for the same version.
     """
-    if v is not None:
-        check_type(int, v, "v")
-        if v not in (4, 6):
-            raise InvalidArgument(f"{v=}, but only v=4 or v=6 are valid")
-    if network is None:
-        # We use the reserved-address registries to boost the chance
-        # of generating one of the various special types of address.
-        four = binary(min_size=4, max_size=4).map(IPv4Address) | sampled_from(
-            SPECIAL_IPv4_RANGES
-        ).flatmap(lambda network: ip_addresses(network=network))
-        six = binary(min_size=16, max_size=16).map(IPv6Address) | sampled_from(
-            SPECIAL_IPv6_RANGES
-        ).flatmap(lambda network: ip_addresses(network=network))
-        if v == 4:
-            return four
-        if v == 6:
-            return six
-        return four | six
-    if isinstance(network, str):
-        network = ip_network(network)
-    check_type((IPv4Network, IPv6Network), network, "network")
-    assert isinstance(network, (IPv4Network, IPv6Network))  # for Mypy
-    if v not in (None, network.version):
-        raise InvalidArgument(f"{v=} is incompatible with {network=}")
-    addr_type = IPv4Address if network.version == 4 else IPv6Address
-    return integers(int(network[0]), int(network[-1])).map(addr_type)
+    pass

@@ -32,30 +32,7 @@ class DeferredStrategy(SearchStrategy[Ex]):
         self.__in_repr: bool = False
         self.__definition: Callable[[], SearchStrategy[Ex]] | None = definition
 
-    @property
-    def wrapped_strategy(self) -> SearchStrategy[Ex]:
-        # we assign this before entering the condition to avoid a race condition
-        # under threading. See issue #4523.
-        definition = self.__definition
-        if self.__wrapped_strategy is None:
-            check_sideeffect_during_initialization("deferred evaluation of {!r}", self)
 
-            if not inspect.isfunction(definition):
-                raise InvalidArgument(
-                    f"Expected definition to be a function but got {definition!r} "
-                    f"of type {type(definition).__name__} instead."
-                )
-            result = definition()
-            if result is self:
-                raise InvalidArgument("Cannot define a deferred strategy to be itself")
-            check_strategy(result, "definition()")
-            self.__wrapped_strategy = result
-            self.__definition = None
-        return self.__wrapped_strategy
-
-    @property
-    def branches(self) -> Sequence[SearchStrategy[Ex]]:
-        return self.wrapped_strategy.branches
 
     def calc_label(self) -> int:
         """Deferred strategies don't have a calculated label, because we would
@@ -65,16 +42,9 @@ class DeferredStrategy(SearchStrategy[Ex]):
         The label for the wrapped strategy will still appear because it
         will be passed to draw.
         """
-        # This is actually the same as the parent class implementation, but we
-        # include it explicitly here in order to document that this is a
-        # deliberate decision.
-        return self.class_label
+        pass
 
-    def calc_is_empty(self, recur: RecurT) -> bool:
-        return recur(self.wrapped_strategy)
 
-    def calc_has_reusable_values(self, recur: RecurT) -> bool:
-        return recur(self.wrapped_strategy)
 
     def __repr__(self) -> str:
         if self.__wrapped_strategy is not None:
@@ -89,5 +59,3 @@ class DeferredStrategy(SearchStrategy[Ex]):
             description = get_pretty_function_description(self.__definition)
             return f"deferred({description})"
 
-    def do_draw(self, data: ConjectureData) -> Ex:
-        return data.draw(self.wrapped_strategy)

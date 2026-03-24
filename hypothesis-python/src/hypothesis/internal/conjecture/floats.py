@@ -79,14 +79,6 @@ BIAS = 1023
 MAX_POSITIVE_EXPONENT = MAX_EXPONENT - 1 - BIAS
 
 
-def exponent_key(e: int) -> float:
-    if e == MAX_EXPONENT:
-        return float("inf")
-    unbiased = e - BIAS
-    if unbiased < 0:
-        return 10000 - unbiased
-    else:
-        return unbiased
 
 
 ENCODING_TABLE = array("H", sorted(range(MAX_EXPONENT + 1), key=exponent_key))
@@ -101,24 +93,15 @@ del i, b
 def decode_exponent(e: int) -> int:
     """Take an integer and turn it into a suitable floating point exponent
     such that lexicographically simpler leads to simpler floats."""
-    assert 0 <= e <= MAX_EXPONENT
-    return ENCODING_TABLE[e]
+    pass
 
 
 def encode_exponent(e: int) -> int:
     """Take a floating point exponent and turn it back into the equivalent
     result from conjecture."""
-    assert 0 <= e <= MAX_EXPONENT
-    return DECODING_TABLE[e]
+    pass
 
 
-def reverse_byte(b: int) -> int:
-    result = 0
-    for _ in range(8):
-        result <<= 1
-        result |= b & 1
-        b >>= 1
-    return result
 
 
 # Table mapping individual bytes to the equivalent byte with the bits of the
@@ -139,81 +122,19 @@ def reverse64(v: int) -> int:
     In this case concatenating consists of shifting them into the right
     position for the word and then oring the bits together.
     """
-    assert v.bit_length() <= 64
-    return (
-        (REVERSE_BITS_TABLE[(v >> 0) & 0xFF] << 56)
-        | (REVERSE_BITS_TABLE[(v >> 8) & 0xFF] << 48)
-        | (REVERSE_BITS_TABLE[(v >> 16) & 0xFF] << 40)
-        | (REVERSE_BITS_TABLE[(v >> 24) & 0xFF] << 32)
-        | (REVERSE_BITS_TABLE[(v >> 32) & 0xFF] << 24)
-        | (REVERSE_BITS_TABLE[(v >> 40) & 0xFF] << 16)
-        | (REVERSE_BITS_TABLE[(v >> 48) & 0xFF] << 8)
-        | (REVERSE_BITS_TABLE[(v >> 56) & 0xFF] << 0)
-    )
+    pass
 
 
 MANTISSA_MASK = (1 << 52) - 1
 
 
-def reverse_bits(x: int, n: int) -> int:
-    assert x.bit_length() <= n <= 64
-    x = reverse64(x)
-    x >>= 64 - n
-    return x
 
 
-def update_mantissa(unbiased_exponent: int, mantissa: int) -> int:
-    if unbiased_exponent <= 0:
-        mantissa = reverse_bits(mantissa, 52)
-    elif unbiased_exponent <= 51:
-        n_fractional_bits = 52 - unbiased_exponent
-        fractional_part = mantissa & ((1 << n_fractional_bits) - 1)
-        mantissa ^= fractional_part
-        mantissa |= reverse_bits(fractional_part, n_fractional_bits)
-    return mantissa
 
 
-def lex_to_float(i: int) -> float:
-    assert i.bit_length() <= 64
-    has_fractional_part = i >> 63
-    if has_fractional_part:
-        exponent = (i >> 52) & ((1 << 11) - 1)
-        exponent = decode_exponent(exponent)
-        mantissa = i & MANTISSA_MASK
-        mantissa = update_mantissa(exponent - BIAS, mantissa)
-
-        assert mantissa.bit_length() <= 52
-
-        return int_to_float((exponent << 52) | mantissa)
-    else:
-        integral_part = i & ((1 << 56) - 1)
-        return float(integral_part)
 
 
-def float_to_lex(f: float) -> int:
-    if is_simple(f):
-        assert f >= 0
-        return int(f)
-    return base_float_to_lex(f)
 
 
-def base_float_to_lex(f: float) -> int:
-    i = float_to_int(f)
-    i &= (1 << 63) - 1
-    exponent = i >> 52
-    mantissa = i & MANTISSA_MASK
-    mantissa = update_mantissa(exponent - BIAS, mantissa)
-    exponent = encode_exponent(exponent)
-
-    assert mantissa.bit_length() <= 52
-    return (1 << 63) | (exponent << 52) | mantissa
 
 
-def is_simple(f: float) -> int:
-    try:
-        i = int(f)
-    except (ValueError, OverflowError):
-        return False
-    if i != f:
-        return False
-    return i.bit_length() <= 56
