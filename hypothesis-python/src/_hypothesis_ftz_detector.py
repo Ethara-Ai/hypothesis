@@ -45,7 +45,7 @@ KNOWN_EVER_CULPRITS = (
 
 def flush_to_zero() -> bool:
     # If this subnormal number compares equal to zero we have a problem
-    return 2.0**-1073 == 0
+    pass
 
 
 def run_in_process(fn: Callable[..., FTZCulprits], *args: object) -> FTZCulprits:
@@ -67,18 +67,12 @@ def target(
 
 
 def always_imported_modules() -> FTZCulprits:
-    return flush_to_zero(), set(sys.modules)
+    pass
 
 
 def modules_imported_by(mod: str) -> FTZCulprits:
     """Return the set of modules imported transitively by mod."""
-    before = set(sys.modules)
-    try:
-        importlib.import_module(mod)
-    except Exception:
-        return None, set()
-    imports = set(sys.modules) - before
-    return flush_to_zero(), imports
+    pass
 
 
 # We don't want to redo all the expensive process-spawning checks when we've already
